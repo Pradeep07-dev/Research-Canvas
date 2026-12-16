@@ -1,15 +1,14 @@
 "use client";
+
 import { useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
   Network,
-  Brain,
+  Sparkles,
   BookOpen,
-  ChevronLeft,
-  ChevronRight,
-  Star,
-  Clock,
+  PanelLeftClose,
+  PanelLeftOpen,
   Layers,
   Plus,
   Search,
@@ -19,22 +18,41 @@ import AppLogo from "./ui/AppLogo";
 import { useCanvasStore } from "@/src/store/canvasStore";
 
 const navItems = [
-  { label: "Research Canvas", href: "/", icon: Network, badge: null },
-  { label: "AI Workspace", href: "/ai-workspace", icon: Brain, badge: "3" },
+  {
+    label: "Research Canvas",
+    href: "/",
+    icon: Network,
+  },
+  {
+    label: "AI Workspace",
+    href: "/ai-workspace",
+    icon: Sparkles,
+  },
   {
     label: "Research Sessions",
     href: "/research-sessions",
     icon: Layers,
-    badge: null,
   },
 ];
 
 interface SidebarProps {
   onSearchOpen?: () => void;
+  onNavigate?: () => void;
+  onClose?: () => void;
+  isMobile?: boolean;
 }
 
-export default function Sidebar({ onSearchOpen }: SidebarProps) {
+const iconButtonClass =
+  "inline-flex size-9 shrink-0 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-primary";
+
+export default function Sidebar({
+  onSearchOpen,
+  onNavigate,
+  onClose,
+  isMobile = false,
+}: SidebarProps) {
   const pathname = usePathname();
+
   const [showAddPaper, setShowAddPaper] = useState(false);
   const [newPaperTitle, setNewPaperTitle] = useState("");
   const [newPaperYear, setNewPaperYear] = useState("");
@@ -47,17 +65,21 @@ export default function Sidebar({ onSearchOpen }: SidebarProps) {
     setSidebarCollapsed,
   } = useCanvasStore();
 
-  const collapsed = sidebarCollapsed;
+  const collapsed = !isMobile && sidebarCollapsed;
 
   const handleAddPaper = () => {
     const title = newPaperTitle.trim();
+
     if (!title) return;
-    const year = parseInt(newPaperYear) || new Date().getFullYear();
+
+    const year = parseInt(newPaperYear, 10) || new Date().getFullYear();
+
     addRecentPaper({
       id: `rp-${Date.now()}`,
       title,
       year,
     });
+
     setNewPaperTitle("");
     setNewPaperYear("");
     setShowAddPaper(false);
@@ -65,203 +87,261 @@ export default function Sidebar({ onSearchOpen }: SidebarProps) {
 
   return (
     <aside
-      className="sidebar-transition flex flex-col h-full border-r border-border bg-card relative z-20 flex-shrink-0"
-      style={{ width: collapsed ? 64 : 240 }}
+      className={`
+        flex h-full min-h-0 shrink-0 flex-col
+        overflow-hidden border-r border-border bg-card
+        transition-[width] duration-200 ease-in-out
+        ${
+          isMobile ? "w-[280px] max-w-[85vw]" : collapsed ? "w-16" : "w-[260px]"
+        }
+      `}
     >
-      <div className="flex items-center h-14 px-4 border-b border-border flex-shrink-0">
-        {collapsed ? (
-          <div className="flex items-center justify-center w-full">
-            <AppLogo size={28} />
-          </div>
-        ) : (
-          <div className="flex items-center gap-2.5 flex-1 min-w-0">
-            <AppLogo size={28} />
-            <span className="font-semibold text-[15px] text-foreground tracking-tight flex-1 truncate">
-              Research Canvas
-            </span>
-            <button
-              onClick={() => setSidebarCollapsed(true)}
-              className="p-1 rounded-md text-muted-foreground hover:bg-muted hover:text-foreground cursor-pointer transition-colors flex-shrink-0"
-              title="Collapse sidebar"
-            >
-              <ChevronLeft size={15} />
-            </button>
-          </div>
-        )}
-        {collapsed && (
+      <div
+        className={`
+          flex shrink-0 items-center border-b border-border
+          ${collapsed ? "flex-col gap-3 px-2 py-4" : "gap-2 px-3 py-4"}
+        `}
+      >
+        <Link
+          href="/"
+          onClick={onNavigate}
+          className={`
+            flex min-w-0 items-center gap-2.5
+            ${collapsed ? "justify-center" : "flex-1"}
+          `}
+          aria-label="Research Canvas home"
+        >
+          <AppLogo size={32} />
+
+          {!collapsed && (
+            <div className="min-w-0">
+              <p className="truncate text-sm font-semibold tracking-tight text-foreground">
+                Research Canvas
+              </p>
+
+              <p className="truncate text-[11px] text-muted-foreground">
+                Research workspace
+              </p>
+            </div>
+          )}
+        </Link>
+
+        {isMobile ? (
           <button
-            onClick={() => setSidebarCollapsed(false)}
-            className="absolute -right-3 top-1/2 -translate-y-1/2 w-6 h-6 cursor-pointer rounded-full bg-card border border-border flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-muted transition-colors shadow-sm"
-            title="Expand sidebar"
+            type="button"
+            onClick={onClose}
+            className={`${iconButtonClass} size-11`}
+            aria-label="Close navigation"
           >
-            <ChevronRight size={12} />
+            <X size={20} />
+          </button>
+        ) : (
+          <button
+            type="button"
+            onClick={() => setSidebarCollapsed(!sidebarCollapsed)}
+            className={`${iconButtonClass} border border-border bg-background`}
+            title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+            aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+            aria-expanded={!collapsed}
+          >
+            {collapsed ? (
+              <PanelLeftOpen size={17} />
+            ) : (
+              <PanelLeftClose size={17} />
+            )}
           </button>
         )}
       </div>
 
-      {!collapsed && (
-        <div className="px-3 py-3 border-b border-border">
-          <button
-            onClick={onSearchOpen}
-            className="w-full flex items-center gap-2 px-3 py-2 rounded-md cursor-pointer bg-muted text-muted-foreground text-[13px] hover:bg-secondary transition-colors"
-          >
-            <Search size={13} />
-            <span>Search papers...</span>
-            <kbd className="ml-auto text-[10px] bg-background border border-border rounded px-1.5 py-0.5 font-mono">
-              ⌘K
-            </kbd>
-          </button>
-        </div>
-      )}
+      <div className="shrink-0 px-3 py-3">
+        <button
+          type="button"
+          onClick={onSearchOpen}
+          aria-label="Search research"
+          className={`
+            flex min-h-10 w-full items-center gap-2
+            rounded-lg border border-border bg-background
+            text-muted-foreground transition-colors
+            hover:bg-muted
+            ${collapsed ? "justify-center" : "px-3"}
+          `}
+        >
+          <Search size={16} className="shrink-0" />
 
-      <nav className="flex-1 overflow-y-auto scrollbar-thin py-3">
-        <div className="px-2 mb-4">
           {!collapsed && (
-            <p className="text-[10px] font-semibold uppercase tracking-widest text-muted-foreground px-2 mb-1.5">
+            <>
+              <span className="flex-1 truncate text-left text-xs">
+                Search anything...
+              </span>
+
+              <kbd className="hidden rounded border border-border px-1.5 py-0.5 text-[10px] md:inline-block">
+                ⌘K
+              </kbd>
+            </>
+          )}
+        </button>
+      </div>
+
+      <nav
+        aria-label="Main navigation"
+        className="min-h-0 flex-1 overflow-y-auto px-2 pb-4"
+      >
+        <div className="mb-5">
+          {!collapsed && (
+            <p className="mb-2 px-3 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
               Workspace
             </p>
           )}
-          {navItems?.map((item) => {
-            const active = pathname === item?.href;
+
+          {navItems.map((item) => {
+            const active = pathname === item.href;
+
             return (
               <Link
-                key={`nav-${item?.href}`}
-                href={item?.href}
+                key={item.href}
+                href={item.href}
+                onClick={onNavigate}
+                aria-current={active ? "page" : undefined}
+                aria-label={item.label}
+                title={collapsed ? item.label : undefined}
                 className={`
-                  flex items-center gap-3 px-2.5 py-2 rounded-md mb-0.5 transition-all duration-150
+                  mb-1 flex min-h-11 items-center gap-3
+                  rounded-lg px-3 text-[13px]
+                  transition-colors
+                  ${collapsed ? "justify-center" : ""}
                   ${
                     active
-                      ? "bg-primary/10 text-primary font-medium"
+                      ? "bg-primary/10 font-medium text-primary"
                       : "text-muted-foreground hover:bg-muted hover:text-foreground"
                   }
-                  ${collapsed ? "justify-center" : ""}
                 `}
-                title={collapsed ? item?.label : undefined}
               >
-                <item.icon size={16} className="flex-shrink-0" />
-                {!collapsed && (
-                  <>
-                    <span className="text-[13px] flex-1">{item?.label}</span>
-                    {item?.badge && (
-                      <span className="text-[10px] font-semibold bg-primary text-primary-foreground rounded-full px-1.5 py-0.5 leading-none">
-                        {item?.badge}
-                      </span>
-                    )}
-                  </>
-                )}
+                <item.icon size={18} className="shrink-0" />
+
+                {!collapsed && <span className="truncate">{item.label}</span>}
               </Link>
             );
           })}
         </div>
 
         {!collapsed && (
-          <div className="px-2 mb-4">
-            <div className="flex items-center justify-between px-2 mb-1.5">
-              <p className="text-[10px] font-semibold uppercase tracking-widest text-muted-foreground">
-                Recent Papers
+          <section className="border-t border-border pt-3">
+            <div className="mb-2 flex items-center justify-between px-3">
+              <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+                Recent papers
               </p>
+
               <button
-                onClick={() => setShowAddPaper(!showAddPaper)}
-                className="text-muted-foreground hover:text-primary transition-colors cursor-pointer"
+                type="button"
+                onClick={() => setShowAddPaper((prev) => !prev)}
+                className={iconButtonClass}
+                aria-label="Add recent paper"
+                aria-expanded={showAddPaper}
                 title="Add paper"
               >
-                <Plus size={12} />
+                <Plus size={16} />
               </button>
             </div>
 
             {showAddPaper && (
-              <div className="mb-2 p-2 rounded-lg bg-muted border border-border">
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  handleAddPaper();
+                }}
+                className="mx-2 mb-3 space-y-2 rounded-lg border border-border bg-background p-3"
+              >
                 <input
                   autoFocus
+                  required
+                  aria-label="Paper title"
                   value={newPaperTitle}
                   onChange={(e) => setNewPaperTitle(e.target.value)}
-                  placeholder="Paper title..."
-                  className="w-full bg-background border border-border rounded-md px-2 py-1.5 text-[12px] text-foreground placeholder-muted-foreground outline-none focus:border-primary mb-1.5"
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter") handleAddPaper();
-                    if (e.key === "Escape") setShowAddPaper(false);
-                  }}
+                  placeholder="Paper title"
+                  className="h-10 w-full rounded-md border border-border bg-card px-3 text-base outline-none focus:border-primary md:text-xs"
                 />
-                <div className="flex gap-1.5">
-                  <input
-                    value={newPaperYear}
-                    onChange={(e) => setNewPaperYear(e.target.value)}
-                    placeholder="Year"
-                    type="number"
-                    className="w-20 bg-background border border-border rounded-md px-2 py-1.5 text-[12px] text-foreground placeholder-muted-foreground outline-none focus:border-primary"
-                  />
+
+                <input
+                  type="number"
+                  aria-label="Publication year"
+                  value={newPaperYear}
+                  onChange={(e) => setNewPaperYear(e.target.value)}
+                  placeholder="Publication year"
+                  className="h-10 w-full rounded-md border border-border bg-card px-3 text-base outline-none focus:border-primary md:text-xs"
+                />
+
+                <div className="flex gap-2">
                   <button
-                    onClick={handleAddPaper}
-                    className="flex-1 bg-primary text-primary-foreground rounded-md px-2 py-1.5 text-[11px] font-medium hover:bg-primary/90 transition-colors"
-                  >
-                    Add
-                  </button>
-                  <button
+                    type="button"
                     onClick={() => setShowAddPaper(false)}
-                    className="p-1.5 rounded-md text-muted-foreground cursor-pointer hover:bg-background transition-colors"
+                    className="min-h-10 flex-1 rounded-md border border-border text-xs font-medium hover:bg-muted"
                   >
-                    <X size={11} />
+                    Cancel
+                  </button>
+
+                  <button
+                    type="submit"
+                    disabled={!newPaperTitle.trim()}
+                    className="min-h-10 flex-1 rounded-md bg-primary text-xs font-medium text-primary-foreground transition-opacity hover:opacity-90 disabled:opacity-50"
+                  >
+                    Add paper
                   </button>
                 </div>
-              </div>
+              </form>
             )}
 
             {recentPapers.length === 0 ? (
-              <p className="text-[11px] text-muted-foreground px-2.5 py-1.5 italic">
-                No papers yet. Click + to add.
+              <p className="px-3 py-2 text-xs leading-relaxed text-muted-foreground">
+                No recent papers yet.
               </p>
             ) : (
               recentPapers.map((paper) => (
                 <div
-                  key={`recent-${paper?.id}`}
-                  className="flex items-start gap-2 px-2.5 py-1.5 rounded-md hover:bg-muted transition-colors group"
+                  key={paper.id}
+                  className="group flex min-h-12 items-center gap-2 rounded-lg px-3 py-2 hover:bg-muted"
                 >
                   <BookOpen
-                    size={12}
-                    className="flex-shrink-0 mt-0.5 text-muted-foreground group-hover:text-primary transition-colors"
+                    size={15}
+                    className="shrink-0 text-muted-foreground"
                   />
+
                   <div className="min-w-0 flex-1">
-                    <p className="text-[12px] text-foreground truncate leading-snug">
-                      {paper?.title}
+                    <p
+                      className="truncate text-xs font-medium text-foreground"
+                      title={paper.title}
+                    >
+                      {paper.title}
                     </p>
-                    <p className="text-[10px] text-muted-foreground">
-                      {paper?.year}
+
+                    <p className="mt-0.5 text-[11px] text-muted-foreground">
+                      {paper.year}
                     </p>
                   </div>
+
                   <button
+                    type="button"
                     onClick={() => removeRecentPaper(paper.id)}
-                    className="opacity-0 group-hover:opacity-100 p-0.5 rounded cursor-pointer text-muted-foreground hover:text-destructive transition-all flex-shrink-0"
-                    title="Remove"
+                    aria-label={`Remove ${paper.title}`}
+                    title="Remove paper"
+                    className="flex size-10 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-background hover:text-red-500 md:size-8"
                   >
-                    <X size={10} />
+                    <X size={14} />
                   </button>
                 </div>
               ))
             )}
-          </div>
-        )}
-
-        {!collapsed && (
-          <div className="px-2">
-            <p className="text-[10px] font-semibold uppercase tracking-widest text-muted-foreground px-2 mb-1.5">
-              Saved Views
-            </p>
-            {[
-              { id: "sv-001", label: "Alignment cluster", icon: Star },
-              { id: "sv-002", label: "Architecture overview", icon: BookOpen },
-              { id: "sv-003", label: "Open questions", icon: Clock },
-            ].map((view) => (
-              <button
-                key={`view-${view?.id}`}
-                className="w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-md hover:bg-muted transition-colors text-muted-foreground hover:text-foreground"
-              >
-                <view.icon size={12} className="flex-shrink-0" />
-                <span className="text-[12px]">{view?.label}</span>
-              </button>
-            ))}
-          </div>
+          </section>
         )}
       </nav>
+
+      {!collapsed && (
+        <div className="shrink-0 border-t border-border px-4 py-3">
+          <p className="text-[11px] text-muted-foreground">
+            Research Canvas
+            <span className="ml-1.5 font-medium text-primary">V2</span>
+          </p>
+        </div>
+      )}
     </aside>
   );
 }

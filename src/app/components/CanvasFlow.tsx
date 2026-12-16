@@ -153,8 +153,12 @@ export default function CanvasFlow({
         onInit={onFlowReady}
         nodeTypes={nodeTypes}
         fitView
-        fitViewOptions={{ padding: 0.15 }}
-        minZoom={0.3}
+        fitViewOptions={{
+          padding: 0.15,
+          minZoom: 0.1,
+          maxZoom: 1.2,
+        }}
+        minZoom={0.1}
         maxZoom={2}
         proOptions={{ hideAttribution: true }}
         style={{ background: "var(--background)" }}

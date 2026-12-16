@@ -1,5 +1,5 @@
 "use client";
-import { useState, useCallback } from "react";
+import { useState, useCallback, useEffect, useRef } from "react";
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import CanvasToolbar from "./CanvasToolbar";
@@ -30,6 +30,7 @@ export default function CanvasScreen() {
   const [newCanvasTitle, setNewCanvasTitle] = useState("");
   const [canvasPanelOpen, setCanvasPanelOpen] = useState(false);
   const router = useRouter();
+  const canvasContainerRef = useRef<HTMLDivElement>(null);
 
   const handleZoomIn = useCallback(() => {
     flowInstance?.zoomIn({ duration: 300 });
@@ -46,6 +47,38 @@ export default function CanvasScreen() {
   const handlePaneClick = useCallback(() => {
     setAiBarOpen(false);
   }, []);
+
+  useEffect(() => {
+    const container = canvasContainerRef.current;
+
+    if (!container || !flowInstance) return;
+
+    let resizeTimer: ReturnType<typeof setTimeout>;
+
+    const observer = new ResizeObserver(() => {
+      clearTimeout(resizeTimer);
+
+      resizeTimer = setTimeout(() => {
+        if (!container.clientWidth || !container.clientHeight) {
+          return;
+        }
+
+        void flowInstance.fitView({
+          padding: 0.15,
+          duration: 250,
+          minZoom: 0.1,
+          maxZoom: 1.2,
+        });
+      }, 200);
+    });
+
+    observer.observe(container);
+
+    return () => {
+      observer.disconnect();
+      clearTimeout(resizeTimer);
+    };
+  }, [flowInstance]);
 
   const handleAskAI = useCallback(
     (question: string) => {
@@ -131,7 +164,7 @@ export default function CanvasScreen() {
         </div>
       )}
 
-      <div className="flex-1 relative">
+      <div className="flex-1 relative" ref={canvasContainerRef}>
         <CanvasFlow
           onFlowReady={setFlowInstance}
           onPaneClick={handlePaneClick}
