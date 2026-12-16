@@ -1,7 +1,6 @@
 "use client";
 import React, { useState } from "react";
 import { useCanvasStore } from "@/src/store/canvasStore";
-import { mockNodes } from "@/src/data/mockPapers";
 import {
   X,
   FileText,
@@ -18,55 +17,74 @@ import {
 const tabs = ["Overview", "Summary", "Citations", "Related"];
 
 export default function RightContextPanel() {
-  const { selectedNodeId, setRightPanel } = useCanvasStore();
+  const { selectedNodeId, setRightPanel, nodes } = useCanvasStore();
   const [activeTab, setActiveTab] = useState("Overview");
   const [citationsOpen, setCitationsOpen] = useState(true);
 
-  const node = mockNodes.find((n: any) => n.id === selectedNodeId);
+  const node = nodes.find((node) => node.id === selectedNodeId);
 
   if (!node) return null;
 
   const { data } = node;
 
   return (
-    <div className="h-full bg-card border-l border-border flex flex-col shadow-panel">
-      <div className="flex items-center justify-between px-4 py-3.5 border-b border-border flex-shrink-0">
-        <div className="flex items-center gap-2">
-          <NodeTypeIcon type={data.type} />
-          <span className="text-[13px] font-semibold text-foreground capitalize">
-            {data.type}
-          </span>
+    <div className="flex h-full min-h-0 flex-col bg-card">
+      <div className="flex shrink-0 items-center justify-between gap-3 border-b border-border px-4 py-3.5">
+        <div className="flex min-w-0 items-center gap-3">
+          <div className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-primary/10">
+            <NodeTypeIcon type={data.type} />
+          </div>
+
+          <div className="min-w-0">
+            <h2 className="text-sm font-semibold capitalize text-foreground">
+              {data.type} details
+            </h2>
+
+            <p className="mt-0.5 text-[11px] text-muted-foreground">
+              Research inspector
+            </p>
+          </div>
         </div>
+
         <button
+          type="button"
           onClick={() => setRightPanel(false)}
-          className="p-1.5 rounded-md text-muted-foreground cursor-pointer hover:bg-muted hover:text-foreground transition-colors"
+          title="Close details"
+          aria-label="Close details"
+          className="flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
         >
-          <X size={14} />
+          <X size={17} />
         </button>
       </div>
 
       {data.type === "paper" && (
-        <div className="flex items-center gap-0 px-4 border-b border-border flex-shrink-0">
-          {tabs.map((tab) => (
-            <button
-              key={`panel-tab-${tab}`}
-              onClick={() => setActiveTab(tab)}
-              className={`
-                px-3 py-2.5 text-[12px] font-medium border-b-2 transition-colors -mb-px
+        <div className="shrink-0 px-4 pt-4">
+          <div className="flex items-center gap-0.5 rounded-lg bg-muted p-1">
+            {tabs.map((tab) => (
+              <button
+                key={tab}
+                type="button"
+                onClick={() => setActiveTab(tab)}
+                aria-pressed={activeTab === tab}
+                className={`
+                min-w-0 flex-1 cursor-pointer rounded-md
+                px-1.5 py-2 text-[11px] font-medium
+                transition-colors
                 ${
                   activeTab === tab
-                    ? "border-primary text-primary"
-                    : "border-transparent text-muted-foreground hover:text-foreground"
+                    ? "bg-card text-primary shadow-sm"
+                    : "text-muted-foreground hover:text-foreground"
                 }
               `}
-            >
-              {tab}
-            </button>
-          ))}
+              >
+                {tab}
+              </button>
+            ))}
+          </div>
         </div>
       )}
 
-      <div className="flex-1 overflow-y-auto scrollbar-thin p-4">
+      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain scrollbar-thin p-4">
         {data.type === "paper" && data.paper && (
           <PaperPanelContent
             paper={data.paper}
@@ -75,19 +93,29 @@ export default function RightContextPanel() {
             setCitationsOpen={setCitationsOpen}
           />
         )}
+
         {data.type === "insight" && data.insight && (
           <InsightPanelContent insight={data.insight} />
         )}
+
         {data.type === "question" && data.question && (
           <QuestionPanelContent question={data.question} />
         )}
+
         {data.type === "note" && data.note && (
-          <div>
-            <p className="text-[13px] text-foreground leading-relaxed">
-              {data.note.content}
-            </p>
+          <div className="space-y-3">
+            <h3 className="text-xs font-semibold text-muted-foreground">
+              Research note
+            </h3>
+
+            <div className="rounded-xl border border-border bg-muted/40 p-4">
+              <p className="whitespace-pre-wrap break-words text-sm leading-relaxed text-foreground">
+                {data.note.content}
+              </p>
+            </div>
           </div>
         )}
+
         {data.type === "cluster" && data.cluster && (
           <ClusterPanelContent cluster={data.cluster} />
         )}
@@ -137,7 +165,7 @@ function PaperPanelContent({
     return (
       <div className="space-y-4">
         <div>
-          <h2 className="text-[15px] font-semibold text-foreground leading-snug mb-1.5 text-balance">
+          <h2 className="mb-2 text-base font-semibold leading-snug tracking-tight text-foreground">
             {paper.title}
           </h2>
           <p className="text-[12px] text-muted-foreground">
@@ -160,7 +188,7 @@ function PaperPanelContent({
           <p className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider mb-1.5">
             Abstract
           </p>
-          <p className="text-[12px] text-foreground leading-relaxed">
+          <p className="text-[13px] leading-relaxed text-foreground/85">
             {paper.abstract}
           </p>
         </div>
@@ -192,7 +220,7 @@ function PaperPanelContent({
   if (activeTab === "Summary") {
     return (
       <div className="space-y-4">
-        <div className="insight-gradient rounded-xl p-4">
+        <div className="rounded-xl border border-primary/10 bg-primary/5 p-4">
           <div className="flex items-center gap-1.5 mb-2.5">
             <Sparkles size={13} className="text-violet-600" />
             <span className="text-[11px] font-semibold text-violet-700 uppercase tracking-wider">

@@ -260,20 +260,31 @@ export default function CanvasScreen() {
         />
       </div>
 
-      <div
+      <aside
+        aria-label="Research details"
+        inert={!rightPanelOpen}
         className={`
-          absolute right-0 top-0 h-full z-30 flex-shrink-0
-          transition-all duration-300 ease-in-out
-          ${
-            rightPanelOpen
-              ? "translate-x-0 opacity-100"
-              : "translate-x-full opacity-0 pointer-events-none"
-          }
-        `}
-        style={{ width: 340 }}
+    absolute inset-x-0 bottom-0 z-30
+    h-[60%] max-h-[520px]
+    overflow-hidden rounded-t-2xl
+    border border-border bg-card shadow-lg
+    transition-transform duration-300 ease-in-out
+
+    md:inset-x-auto md:bottom-3 md:right-3 md:top-[76px]
+    md:h-auto md:max-h-none md:w-[340px]
+    md:rounded-xl
+
+    lg:w-[360px]
+
+    ${
+      rightPanelOpen
+        ? "translate-y-0 md:translate-x-0"
+        : "translate-y-[calc(100%+12px)] pointer-events-none md:translate-y-0 md:translate-x-[calc(100%+12px)]"
+    }
+  `}
       >
         <RightContextPanel />
-      </div>
+      </aside>
 
       {aiBarOpen && (
         <div
