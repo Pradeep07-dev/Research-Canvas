@@ -2,19 +2,17 @@
 import React, { useState, useRef, useEffect, useCallback } from "react";
 import {
   Plus,
-  Sparkles,
-  ZoomIn,
-  ZoomOut,
+  Minus,
   Maximize2,
   FileText,
   Lightbulb,
   HelpCircle,
   StickyNote,
   Layers,
-  Search,
   Trash2,
-  Network,
-  ChevronDown,
+  MousePointer2,
+  Hand,
+  SquarePlus,
 } from "lucide-react";
 import { useCanvasStore } from "@/src/store/canvasStore";
 import type {
@@ -24,21 +22,21 @@ import type {
 } from "@/src/store/canvasStore";
 
 interface CanvasToolbarProps {
-  onAiAction: () => void;
   onZoomIn: () => void;
   onZoomOut: () => void;
   onFitView: () => void;
-  onToggleCanvasPanel?: () => void;
-  canvasTitle?: string;
+  zoom: number;
+  interactionMode: "select" | "pan";
+  onInteractionModeChange: (mode: "select" | "pan") => void;
 }
 
 export default function CanvasToolbar({
-  onAiAction,
   onZoomIn,
   onZoomOut,
   onFitView,
-  onToggleCanvasPanel,
-  canvasTitle,
+  zoom,
+  interactionMode,
+  onInteractionModeChange,
 }: CanvasToolbarProps) {
   const [addMenuOpen, setAddMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -47,13 +45,21 @@ export default function CanvasToolbar({
 
   useEffect(() => {
     if (!addMenuOpen) return;
-    const handler = (e: MouseEvent) => {
-      if (menuRef.current && !menuRef.current.contains(e.target as Element)) {
+
+    const handler = (event: PointerEvent) => {
+      if (
+        menuRef.current &&
+        !menuRef.current.contains(event.target as Element)
+      ) {
         setAddMenuOpen(false);
       }
     };
-    document.addEventListener("mousedown", handler, true);
-    return () => document.removeEventListener("mousedown", handler, true);
+
+    document.addEventListener("pointerdown", handler);
+
+    return () => {
+      document.removeEventListener("pointerdown", handler);
+    };
   }, [addMenuOpen]);
 
   const getNewPosition = () => {
@@ -179,55 +185,67 @@ export default function CanvasToolbar({
   ];
 
   return (
-    <div className="absolute top-4 left-1/2 -translate-x-1/2 z-20 flex flex-col items-center gap-2 w-full px-4 pointer-events-none">
-      {canvasTitle && (
-        <button
-          onClick={onToggleCanvasPanel}
-          className="pointer-events-auto flex items-center cursor-pointer gap-1.5 px-3 py-1 rounded-full bg-card/90 border border-border shadow-sm text-[12px] text-muted-foreground hover:text-foreground hover:bg-card transition-colors"
-        >
-          <Network size={11} />
-          <span className="max-w-[160px] truncate">{canvasTitle}</span>
-          <ChevronDown size={11} />
-        </button>
-      )}
-
-      <div className="pointer-events-auto glass-toolbar rounded-xl shadow-toolbar flex items-center gap-0.5 px-2 py-1.5 flex-wrap justify-center">
+    <div className="pointer-events-none absolute bottom-3 left-3 z-20 sm:bottom-5 sm:left-5">
+      <div className="pointer-events-auto flex items-center gap-0.5 rounded-xl border border-border bg-card p-1 shadow-sm sm:gap-1 sm:p-1.5">
         <ToolbarButton
-          icon={Search}
-          label="Search (⌘K)"
-          onClick={() => {
-            const event = new KeyboardEvent("keydown", {
-              key: "k",
-              metaKey: true,
-              bubbles: true,
-            });
-            document.dispatchEvent(event);
-          }}
+          icon={MousePointer2}
+          label="Select"
+          active={interactionMode === "select"}
+          onClick={() => onInteractionModeChange("select")}
         />
 
-        <div className="w-px h-5 bg-border mx-1" />
+        <ToolbarButton
+          icon={Hand}
+          label="Pan"
+          active={interactionMode === "pan"}
+          onClick={() => onInteractionModeChange("pan")}
+        />
+
+        <div className="mx-0.5 h-5 w-px bg-border" />
+
+        <ToolbarButton icon={Minus} label="Zoom out" onClick={onZoomOut} />
+
+        <span className="min-w-9 select-none text-center text-[11px] font-medium tabular-nums text-foreground sm:min-w-11 sm:text-xs">
+          {Math.round(zoom * 100)}%
+        </span>
+
+        <ToolbarButton icon={Plus} label="Zoom in" onClick={onZoomIn} />
+
+        <ToolbarButton
+          icon={Maximize2}
+          label="Fit to view"
+          onClick={onFitView}
+        />
+
+        <div className="mx-0.5 h-5 w-px bg-border" />
 
         <div className="relative" ref={menuRef}>
           <ToolbarButton
-            icon={Plus}
+            icon={SquarePlus}
             label="Add node"
-            onClick={() => setAddMenuOpen((prev) => !prev)}
             active={addMenuOpen}
+            onClick={() => setAddMenuOpen((prev) => !prev)}
           />
+
           {addMenuOpen && (
-            <div className="absolute top-full mt-2 left-0 bg-card border border-border rounded-xl shadow-panel py-1.5 min-w-[180px] animate-fade-in z-50">
-              {addOptions.map((opt) => (
+            <div className="absolute bottom-full right-0 z-50 mb-3 w-52 rounded-xl border border-border bg-card p-1.5 shadow-lg">
+              <p className="px-3 py-2 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+                Add to canvas
+              </p>
+
+              {addOptions.map((option) => (
                 <button
-                  key={`add-${opt.label}`}
-                  className="w-full flex items-center gap-2.5 px-3.5 py-2 hover:bg-muted transition-colors text-[13px] text-foreground"
-                  onMouseDown={(e) => {
-                    e.preventDefault();
-                    e.stopPropagation();
-                    handleAddNode(opt.type);
+                  key={option.type}
+                  type="button"
+                  onClick={() => {
+                    handleAddNode(option.type);
+                    onInteractionModeChange("select");
                   }}
+                  className="flex min-h-10 w-full cursor-pointer items-center gap-3 rounded-lg px-3 py-2 text-left text-xs font-medium text-foreground transition-colors hover:bg-muted"
                 >
-                  <opt.icon size={14} className={opt.color} />
-                  {opt.label}
+                  <option.icon size={16} className={option.color} />
+
+                  {option.label}
                 </button>
               ))}
             </div>
@@ -237,29 +255,10 @@ export default function CanvasToolbar({
         {selectedNodeId && (
           <ToolbarButton
             icon={Trash2}
-            label="Delete selected node (Del)"
+            label="Delete selected node"
             onClick={handleDeleteSelected}
           />
         )}
-
-        <button
-          onClick={onAiAction}
-          className="flex items-center gap-1.5 px-3 py-1.5 cursor-pointer rounded-lg text-[13px] font-medium bg-primary text-primary-foreground hover:bg-primary/90 transition-all duration-150 active:scale-95"
-        >
-          <Sparkles size={13} />
-          <span className="hidden sm:inline">Ask AI</span>
-          <span className="sm:hidden">AI</span>
-        </button>
-
-        <div className="w-px h-5 bg-border mx-1" />
-
-        <ToolbarButton icon={ZoomOut} label="Zoom out" onClick={onZoomOut} />
-        <ToolbarButton icon={ZoomIn} label="Zoom in" onClick={onZoomIn} />
-        <ToolbarButton
-          icon={Maximize2}
-          label="Fit to view"
-          onClick={onFitView}
-        />
       </div>
     </div>
   );
@@ -268,30 +267,29 @@ export default function CanvasToolbar({
 interface ToolbarButtonProps {
   icon: React.ElementType;
   label: string;
-  onClick?: (e?: React.MouseEvent) => void;
+  onClick: () => void;
   active?: boolean;
 }
 
 function ToolbarButton({
-  icon: IconComp,
+  icon: Icon,
   label,
   onClick,
-  active,
+  active = false,
 }: ToolbarButtonProps) {
   return (
     <button
+      type="button"
       onClick={onClick}
       title={label}
-      className={`
-        p-2 rounded-lg transition-all duration-150 active:scale-95 cursor-pointer
-        ${
-          active
-            ? "bg-primary/10 text-primary"
-            : "text-muted-foreground hover:bg-muted hover:text-foreground"
-        }
-      `}
+      aria-label={label}
+      className={`flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-md transition-colors sm:size-9 ${
+        active
+          ? "bg-primary/10 text-primary"
+          : "text-muted-foreground hover:bg-muted hover:text-foreground"
+      }`}
     >
-      {React.createElement(IconComp, { size: 15 })}
+      <Icon size={16} />
     </button>
   );
 }

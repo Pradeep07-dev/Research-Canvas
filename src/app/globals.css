@@ -484,3 +484,15 @@
     color: var(--muted-foreground);
   }
 }
+
+.react-flow__pane,
+.react-flow__node {
+  touch-action: none;
+}
+
+@media (max-width: 639px) {
+  .research-minimap {
+    bottom: 52px !important;
+    right: 0 !important;
+  }
+}

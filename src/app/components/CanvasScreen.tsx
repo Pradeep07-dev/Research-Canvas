@@ -7,7 +7,15 @@ import RightContextPanel from "./RightContextPanel";
 import { useCanvasStore } from "@/src/store/canvasStore";
 
 import type { ResearchFlowNode } from "@/src/store/canvasStore";
-import { Network, Plus, Trash2, X } from "lucide-react";
+import {
+  Network,
+  Plus,
+  Trash2,
+  X,
+  ChevronDown,
+  Search,
+  Sparkles,
+} from "lucide-react";
 import { Edge, ReactFlowInstance } from "@xyflow/react";
 
 const CanvasFlow = dynamic(() => import("./CanvasFlow"), { ssr: false });
@@ -29,6 +37,11 @@ export default function CanvasScreen() {
   const [showNewCanvasModal, setShowNewCanvasModal] = useState(false);
   const [newCanvasTitle, setNewCanvasTitle] = useState("");
   const [canvasPanelOpen, setCanvasPanelOpen] = useState(false);
+  const [zoom, setZoom] = useState(1);
+
+  const [interactionMode, setInteractionMode] = useState<"select" | "pan">(
+    "select"
+  );
   const router = useRouter();
   const canvasContainerRef = useRef<HTMLDivElement>(null);
 
@@ -55,21 +68,32 @@ export default function CanvasScreen() {
 
     let resizeTimer: ReturnType<typeof setTimeout>;
 
+    let previousWidth = container.clientWidth;
+    let previousHeight = container.clientHeight;
+
     const observer = new ResizeObserver(() => {
+      const width = container.clientWidth;
+      const height = container.clientHeight;
+
+      if (!width || !height) return;
+
+      if (width === previousWidth && height === previousHeight) {
+        return;
+      }
+
+      previousWidth = width;
+      previousHeight = height;
+
       clearTimeout(resizeTimer);
 
       resizeTimer = setTimeout(() => {
-        if (!container.clientWidth || !container.clientHeight) {
-          return;
-        }
-
         void flowInstance.fitView({
           padding: 0.15,
-          duration: 250,
+          duration: 0,
           minZoom: 0.1,
           maxZoom: 1.2,
         });
-      }, 200);
+      }, 250);
     });
 
     observer.observe(container);
@@ -100,7 +124,7 @@ export default function CanvasScreen() {
   const activeCanvas = canvases.find((c) => c.id === activeCanvasId);
 
   return (
-    <div className="relative flex h-full w-full overflow-hidden">
+    <div className="relative flex h-full w-full min-h-0 min-w-0 flex-col overflow-hidden">
       {canvasPanelOpen && (
         <div className="absolute left-0 top-0 h-full z-40 w-64 bg-card border-r border-border flex flex-col shadow-panel animate-fade-in">
           <div className="flex items-center justify-between px-4 py-3 border-b border-border">
@@ -164,18 +188,75 @@ export default function CanvasScreen() {
         </div>
       )}
 
-      <div className="flex-1 relative" ref={canvasContainerRef}>
+      <header className="relative z-20 flex h-16 shrink-0 items-center justify-between gap-3 border-b border-border bg-card px-3 sm:px-5">
+        <div className="flex min-w-0 items-center gap-3">
+          <div className="min-w-0">
+            <button
+              type="button"
+              onClick={() => setCanvasPanelOpen((prev) => !prev)}
+              aria-expanded={canvasPanelOpen}
+              className="flex max-w-full cursor-pointer items-center gap-1.5 text-left"
+            >
+              <span className="truncate text-sm font-semibold text-foreground sm:text-[15px]">
+                {activeCanvas?.title || "Research Canvas"}
+              </span>
+
+              <ChevronDown
+                size={14}
+                className="shrink-0 text-muted-foreground"
+              />
+            </button>
+
+            <p className="mt-0.5 truncate text-[11px] text-muted-foreground">
+              Research workspace
+            </p>
+          </div>
+        </div>
+
+        <div className="flex shrink-0 items-center gap-2 sm:gap-3">
+          <button
+            type="button"
+            title="Search"
+            aria-label="Search"
+            onClick={() => {
+              document.dispatchEvent(
+                new KeyboardEvent("keydown", {
+                  key: "k",
+                  metaKey: true,
+                  bubbles: true,
+                })
+              );
+            }}
+            className="flex size-9 cursor-pointer items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+          >
+            <Search size={19} />
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setAiBarOpen((prev) => !prev)}
+            className="flex h-9 cursor-pointer items-center gap-2 rounded-lg bg-primary/10 px-3 text-xs font-semibold text-primary transition-colors hover:bg-primary/15 sm:px-4 sm:text-[13px]"
+          >
+            <Sparkles size={16} />
+            Ask AI
+          </button>
+        </div>
+      </header>
+
+      <div ref={canvasContainerRef} className="relative min-h-0 min-w-0 flex-1">
         <CanvasFlow
           onFlowReady={setFlowInstance}
           onPaneClick={handlePaneClick}
+          onZoomChange={setZoom}
+          interactionMode={interactionMode}
         />
         <CanvasToolbar
-          onAiAction={() => setAiBarOpen(true)}
           onZoomIn={handleZoomIn}
           onZoomOut={handleZoomOut}
           onFitView={handleFitView}
-          onToggleCanvasPanel={() => setCanvasPanelOpen(!canvasPanelOpen)}
-          canvasTitle={activeCanvas?.title || "Research Canvas"}
+          zoom={zoom}
+          interactionMode={interactionMode}
+          onInteractionModeChange={setInteractionMode}
         />
       </div>
 

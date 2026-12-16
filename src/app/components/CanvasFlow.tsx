@@ -1,5 +1,5 @@
 "use client";
-import React, { useCallback, useEffect, useRef } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   ReactFlow,
   Background,
@@ -9,6 +9,7 @@ import {
   addEdge,
   BackgroundVariant,
   ConnectionLineType,
+  SelectionMode,
 } from "@xyflow/react";
 import type {
   Connection,
@@ -27,12 +28,19 @@ const nodeTypes: NodeTypes = {
 
 interface CanvasFlowProps {
   onFlowReady?: (instance: ReactFlowInstance<ResearchFlowNode, Edge>) => void;
+
   onPaneClick?: () => void;
+
+  onZoomChange: (zoom: number) => void;
+
+  interactionMode: "select" | "pan";
 }
 
 export default function CanvasFlow({
   onFlowReady,
   onPaneClick,
+  onZoomChange,
+  interactionMode,
 }: CanvasFlowProps) {
   const {
     selectNode,
@@ -47,6 +55,32 @@ export default function CanvasFlow({
   const prevStoreNodeCountRef = useRef(storeNodes.length);
   const prevStoreEdgeCountRef = useRef(storeEdges.length);
   const activeCanvasIdRef = useRef(useCanvasStore.getState().activeCanvasId);
+  const [minimapSize, setMinimapSize] = useState({
+    width: 160,
+    height: 100,
+  });
+
+  useEffect(() => {
+    const updateMinimapSize = () => {
+      const width = window.innerWidth;
+
+      if (width < 640) {
+        setMinimapSize({ width: 90, height: 65 });
+      } else if (width < 1024) {
+        setMinimapSize({ width: 120, height: 80 });
+      } else {
+        setMinimapSize({ width: 160, height: 100 });
+      }
+    };
+
+    updateMinimapSize();
+
+    window.addEventListener("resize", updateMinimapSize);
+
+    return () => {
+      window.removeEventListener("resize", updateMinimapSize);
+    };
+  }, []);
 
   useEffect(() => {
     const prevCount = prevStoreNodeCountRef.current;
@@ -160,11 +194,25 @@ export default function CanvasFlow({
         }}
         minZoom={0.1}
         maxZoom={2}
+        zoomOnScroll={true}
+        zoomOnPinch={true}
+        zoomOnDoubleClick={true}
+        // panOnDrag={true}
+        panOnScroll={false}
         proOptions={{ hideAttribution: true }}
         style={{ background: "var(--background)" }}
         deleteKeyCode={null}
         connectionLineStyle={{ stroke: "#C4C4F0", strokeWidth: 1.5 }}
         connectionLineType={ConnectionLineType.SmoothStep}
+        onMove={(_, viewport) => {
+          onZoomChange(viewport.zoom);
+        }}
+        panOnDrag={interactionMode === "pan" ? true : [1, 2]}
+        nodesDraggable={interactionMode === "select"}
+        selectionOnDrag={interactionMode === "select"}
+        selectionMode={SelectionMode.Partial}
+        elementsSelectable={interactionMode === "select"}
+        nodesConnectable={interactionMode === "select"}
       >
         <Background
           variant={BackgroundVariant.Dots}
@@ -174,19 +222,31 @@ export default function CanvasFlow({
         />
         <MiniMap
           style={{
-            background: "var(--muted)",
+            width: minimapSize.width,
+            height: minimapSize.height,
+            background: "var(--card)",
             border: "1px solid var(--border)",
             borderRadius: 8,
+            overflow: "hidden",
           }}
           nodeColor={(n) => {
-            const t = (n.data as { type: string })?.type;
-            if (t === "paper") return "#C4C4F0";
-            if (t === "insight") return "#A8A8E8";
-            if (t === "question") return "#F5D89A";
-            if (t === "note") return "#A8E6BC";
+            const type = n.data.type;
+
+            if (type === "paper") return "#C4C4F0";
+            if (type === "insight") return "#A8A8E8";
+            if (type === "question") return "#F5D89A";
+            if (type === "note") return "#A8E6BC";
+
             return "#D4C4F0";
           }}
-          maskColor="rgba(250, 250, 247, 0.7)"
+          nodeBorderRadius={3}
+          maskColor="rgba(91, 91, 214, 0.06)"
+          // maskStrokeColor="#A8A8D6"
+          maskStrokeWidth={1}
+          pannable
+          zoomable
+          position="bottom-right"
+          className="research-minimap"
         />
       </ReactFlow>
     </div>
