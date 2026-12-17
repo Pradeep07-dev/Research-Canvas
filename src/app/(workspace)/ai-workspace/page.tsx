@@ -1,6 +1,5 @@
 import { Suspense } from "react";
-import AppLayout from "@/src/components/AppLayout";
-import AIWorkspaceScreen from "@/src/app/ai-workspace/components/AIWorkSpaceScreen";
+import AIWorkspaceScreen from "@/src/app/(workspace)/ai-workspace/components/AIWorkSpaceScreen";
 
 async function AIWorkspacePage({
   searchParams,
@@ -10,11 +9,7 @@ async function AIWorkspacePage({
   const params = await searchParams;
   const initialQuestion = params?.q ? decodeURIComponent(params.q) : undefined;
 
-  return (
-    <AppLayout>
-      <AIWorkspaceScreen initialQuestion={initialQuestion} />
-    </AppLayout>
-  );
+  return <AIWorkspaceScreen initialQuestion={initialQuestion} />;
 }
 
 export default function Page({

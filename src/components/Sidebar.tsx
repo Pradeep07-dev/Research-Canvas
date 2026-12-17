@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import AppLogo from "./ui/AppLogo";
 import { useCanvasStore } from "@/src/store/canvasStore";
+import UserProfile from "@/src/components/UserProfile";
 
 const navItems = [
   {
@@ -342,6 +343,8 @@ export default function Sidebar({
           </p>
         </div>
       )}
+
+      <UserProfile collapsed={collapsed} />
     </aside>
   );
 }
