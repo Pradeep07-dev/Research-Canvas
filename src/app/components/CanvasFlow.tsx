@@ -10,6 +10,7 @@ import {
   BackgroundVariant,
   ConnectionLineType,
   SelectionMode,
+  ConnectionMode,
 } from "@xyflow/react";
 import type {
   Connection,
@@ -21,6 +22,8 @@ import "@xyflow/react/dist/style.css";
 import { useCanvasStore } from "@/src/store/canvasStore";
 import ResearchNodeComponent from "./ResearchNodeComponent";
 import type { ResearchFlowNode } from "@/src/store/canvasStore";
+import { getNodeColors } from "@/src/lib/nodeColors";
+import { normalizeEdges } from "@/src/lib/canvasEdges";
 
 const nodeTypes: NodeTypes = {
   researchNode: ResearchNodeComponent as React.ComponentType<any>,
@@ -50,7 +53,9 @@ export default function CanvasFlow({
     removeNode,
   } = useCanvasStore();
   const [nodes, setNodes, onNodesChange] = useNodesState(storeNodes);
-  const [edges, setEdges, onEdgesChange] = useEdgesState(storeEdges);
+  const [edges, setEdges, onEdgesChange] = useEdgesState(
+    normalizeEdges(storeEdges, storeNodes)
+  );
 
   const prevStoreNodeCountRef = useRef(storeNodes.length);
   const prevStoreEdgeCountRef = useRef(storeEdges.length);
@@ -107,9 +112,9 @@ export default function CanvasFlow({
       currentCanvasId !== activeCanvasIdRef.current
     ) {
       prevStoreEdgeCountRef.current = currCount;
-      setEdges(storeEdges as never);
+      setEdges(normalizeEdges(storeEdges, storeNodes));
     }
-  }, [storeEdges, setEdges]);
+  }, [storeEdges, storeNodes, setEdges]);
 
   const edgeSyncTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => {
@@ -123,19 +128,31 @@ export default function CanvasFlow({
   }, [edges, storeSetEdges]);
 
   const onConnect = useCallback(
-    (params: Connection) =>
+    (params: Connection) => {
+      if (params.source === params.target) return;
+
+      const sourceNode = nodes.find((node) => node.id === params.source);
+
+      if (!sourceNode) return;
+
+      const colors = getNodeColors(sourceNode.data);
+
       setEdges((eds) =>
         addEdge(
           {
             ...params,
             type: "smoothstep",
-            style: { stroke: "#C4C4F0", strokeWidth: 1.5 },
-            markerEnd: { type: "arrowclosed" as const, color: "#C4C4F0" },
+            style: {
+              stroke: colors.edge,
+              strokeWidth: 1.8,
+            },
+            interactionWidth: 20,
           },
           eds
         )
-      ),
-    [setEdges]
+      );
+    },
+    [nodes, setEdges]
   );
 
   const onNodeClick = useCallback(
@@ -204,6 +221,7 @@ export default function CanvasFlow({
         deleteKeyCode={null}
         connectionLineStyle={{ stroke: "#C4C4F0", strokeWidth: 1.5 }}
         connectionLineType={ConnectionLineType.SmoothStep}
+        connectionMode={ConnectionMode.Loose}
         onMove={(_, viewport) => {
           onZoomChange(viewport.zoom);
         }}
@@ -220,7 +238,7 @@ export default function CanvasFlow({
           size={1}
           color="#C8C8C0"
         />
-        <MiniMap
+        <MiniMap<ResearchFlowNode>
           style={{
             width: minimapSize.width,
             height: minimapSize.height,
@@ -229,16 +247,7 @@ export default function CanvasFlow({
             borderRadius: 8,
             overflow: "hidden",
           }}
-          nodeColor={(n) => {
-            const type = n.data.type;
-
-            if (type === "paper") return "#C4C4F0";
-            if (type === "insight") return "#A8A8E8";
-            if (type === "question") return "#F5D89A";
-            if (type === "note") return "#A8E6BC";
-
-            return "#D4C4F0";
-          }}
+          nodeColor={(node) => getNodeColors(node.data).edge}
           nodeBorderRadius={3}
           maskColor="rgba(91, 91, 214, 0.06)"
           // maskStrokeColor="#A8A8D6"
