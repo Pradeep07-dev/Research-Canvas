@@ -165,7 +165,7 @@ export default function ChatPanel({
   };
 
   return (
-    <div className="flex flex-col h-full">
+    <div className="flex h-full min-h-0 min-w-0 flex-col">
       <div className="flex items-center justify-between px-6 py-4 border-b border-border flex-shrink-0">
         <div>
           <h1 className="text-[15px] font-semibold text-foreground">
@@ -195,7 +195,7 @@ export default function ChatPanel({
         </button>
       </div>
 
-      <div className="flex-1 overflow-y-auto scrollbar-thin px-6 py-4 space-y-5">
+      <div className="min-h-0 flex-1 space-y-5 overflow-y-auto overscroll-contain scrollbar-thin px-3 py-4 sm:px-6">
         {messages.map((msg) => (
           <MessageBubble key={msg.id} message={msg} />
         ))}
@@ -216,7 +216,7 @@ export default function ChatPanel({
         </div>
       )}
 
-      <div className="px-6 pb-5 flex-shrink-0">
+      <div className="shrink-0 px-3 pb-3 sm:px-6 sm:pb-5">
         <div className="flex items-center gap-3 p-3.5 rounded-xl border border-border bg-card shadow-card focus-within:border-primary/50 focus-within:shadow-node transition-all">
           <textarea
             value={input}

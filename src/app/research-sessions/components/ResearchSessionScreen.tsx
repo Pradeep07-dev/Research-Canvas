@@ -302,7 +302,7 @@ export default function ResearchSessionsScreen() {
   };
 
   return (
-    <div className="flex h-full overflow-hidden">
+    <div className="relative flex h-full min-h-0 min-w-0 overflow-hidden">
       <div className="flex-1 min-w-0 flex flex-col overflow-hidden">
         <div className="flex items-center justify-between px-4 sm:px-8 py-5 border-b border-border flex-shrink-0">
           <div>
@@ -383,7 +383,7 @@ export default function ResearchSessionsScreen() {
               </p>
             </div>
           ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+            <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,280px),1fr))] gap-4">
               {sorted.map((session) => (
                 <SessionCard
                   key={`session-card-${session.id}`}
@@ -401,25 +401,27 @@ export default function ResearchSessionsScreen() {
         </div>
       </div>
 
-      <div
-        className={`
-          flex-shrink-0 border-l border-border overflow-y-auto scrollbar-thin
-          transition-all duration-300 ease-in-out
-          ${
-            selectedSession
-              ? "w-72 sm:w-80 opacity-100"
-              : "w-0 opacity-0 overflow-hidden"
-          }
-        `}
-      >
-        {selectedSession && (
+      {selectedSession && (
+        <aside
+          aria-label="Session details"
+          className="
+      absolute inset-x-0 bottom-0 z-30
+      h-[70%] overflow-y-auto overscroll-contain
+      rounded-t-2xl border border-border
+      bg-card shadow-lg scrollbar-thin
+
+      lg:static lg:h-full lg:w-80 lg:shrink-0
+      lg:rounded-none lg:border-0 lg:border-l
+      lg:shadow-none
+    "
+        >
           <SessionDetailPanel
             session={selectedSession}
             onClose={() => setSelectedSessionId(null)}
             onOpenCanvas={() => handleOpenCanvas(selectedSession)}
           />
-        )}
-      </div>
+        </aside>
+      )}
 
       {showNewSessionModal && (
         <div

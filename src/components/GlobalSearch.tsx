@@ -207,13 +207,13 @@ export default function GlobalSearch({ open, onClose }: GlobalSearchProps) {
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-start justify-center pt-[15vh]"
+      className="fixed inset-0 z-50 flex items-start justify-center px-3 pt-[8dvh] sm:pt-[15dvh]"
       onClick={closeSearch}
     >
       <div className="absolute inset-0 bg-black/20 backdrop-blur-sm" />
 
       <div
-        className="relative w-full max-w-[560px] mx-4 bg-card border border-border rounded-2xl shadow-panel overflow-hidden animate-fade-in"
+        className="relative flex max-h-[80dvh] w-full max-w-[560px] flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-panel animate-fade-in"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center gap-3 px-4 py-3.5 border-b border-border">
@@ -246,7 +246,7 @@ export default function GlobalSearch({ open, onClose }: GlobalSearchProps) {
           </kbd>
         </div>
 
-        <div className="py-1.5 max-h-[360px] overflow-y-auto scrollbar-thin">
+        <div className="min-h-0 max-h-[360px] flex-1 overflow-y-auto overscroll-contain py-1.5 scrollbar-thin">
           {results.length === 0 ? (
             <div className="px-4 py-8 text-center text-[13px] text-muted-foreground">
               No results for &ldquo;{query}&rdquo;
