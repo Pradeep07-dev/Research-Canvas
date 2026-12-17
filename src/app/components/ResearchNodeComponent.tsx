@@ -12,30 +12,11 @@ import {
   ExternalLink,
   AlertTriangle,
   Sparkles,
-  X,
 } from "lucide-react";
 
 import type { ResearchFlowNode } from "@/src/store/canvasStore";
 import { useCanvasStore } from "@/src/store/canvasStore";
 import { getNodeColors } from "@/src/lib/nodeColors";
-
-interface DeleteButtonProps {
-  onDelete: (e: React.MouseEvent<HTMLButtonElement>) => void;
-}
-
-function DeleteButton({ onDelete }: DeleteButtonProps) {
-  return (
-    <button
-      type="button"
-      onClick={onDelete}
-      className="nodrag nopan absolute -top-2 -right-2 z-10 flex h-5 w-5 cursor-pointer items-center justify-center rounded-full bg-destructive text-white opacity-0 shadow-sm transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 hover:bg-red-600"
-      title="Delete node"
-      aria-label="Delete node"
-    >
-      <X size={10} />
-    </button>
-  );
-}
 
 const handlePositions = [
   { id: "top", position: Position.Top },
@@ -49,17 +30,9 @@ function ResearchNodeComponent({
   selected,
   id,
 }: NodeProps<ResearchFlowNode>) {
-  const removeNode = useCanvasStore((state) => state.removeNode);
   const selectNode = useCanvasStore((state) => state.selectNode);
 
   const colors = getNodeColors(data);
-
-  const handleDelete = (e: React.MouseEvent<HTMLButtonElement>) => {
-    e.stopPropagation();
-
-    removeNode(id);
-    selectNode(null);
-  };
 
   const baseClass = `
     group relative cursor-pointer select-none rounded-xl
@@ -111,8 +84,6 @@ function ResearchNodeComponent({
 
     return (
       <div className={baseClass} style={getNodeStyle(260)}>
-        <DeleteButton onDelete={handleDelete} />
-
         {renderHandles()}
 
         <div className="p-3.5">
@@ -213,8 +184,6 @@ function ResearchNodeComponent({
 
     return (
       <div className={baseClass} style={getNodeStyle(240)}>
-        <DeleteButton onDelete={handleDelete} />
-
         {renderHandles()}
 
         <div className="p-3.5">
@@ -248,8 +217,6 @@ function ResearchNodeComponent({
 
     return (
       <div className={baseClass} style={getNodeStyle(220)}>
-        <DeleteButton onDelete={handleDelete} />
-
         {renderHandles()}
 
         <div className="p-3.5">
@@ -280,8 +247,6 @@ function ResearchNodeComponent({
 
     return (
       <div className={baseClass} style={getNodeStyle(200)}>
-        <DeleteButton onDelete={handleDelete} />
-
         {renderHandles()}
 
         <div className="p-3.5">
@@ -306,8 +271,6 @@ function ResearchNodeComponent({
 
     return (
       <div className={baseClass} style={getNodeStyle(180)}>
-        <DeleteButton onDelete={handleDelete} />
-
         {renderHandles()}
 
         <div className="p-3.5">

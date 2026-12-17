@@ -1,32 +1,35 @@
 "use client";
-import React, { useCallback, useEffect, useRef, useState } from "react";
+
+import React, { useCallback, useEffect, useState } from "react";
+
 import {
   ReactFlow,
   Background,
   MiniMap,
-  useNodesState,
-  useEdgesState,
   addEdge,
   BackgroundVariant,
   ConnectionLineType,
-  SelectionMode,
   ConnectionMode,
+  SelectionMode,
 } from "@xyflow/react";
+
 import type {
   Connection,
   NodeTypes,
   ReactFlowInstance,
   Edge,
 } from "@xyflow/react";
+
 import "@xyflow/react/dist/style.css";
+
 import { useCanvasStore } from "@/src/store/canvasStore";
-import ResearchNodeComponent from "./ResearchNodeComponent";
 import type { ResearchFlowNode } from "@/src/store/canvasStore";
+
 import { getNodeColors } from "@/src/lib/nodeColors";
-import { normalizeEdges } from "@/src/lib/canvasEdges";
+import ResearchNodeComponent from "./ResearchNodeComponent";
 
 const nodeTypes: NodeTypes = {
-  researchNode: ResearchNodeComponent as React.ComponentType<any>,
+  researchNode: ResearchNodeComponent,
 };
 
 interface CanvasFlowProps {
@@ -45,21 +48,15 @@ export default function CanvasFlow({
   onZoomChange,
   interactionMode,
 }: CanvasFlowProps) {
-  const {
-    selectNode,
-    nodes: storeNodes,
-    edges: storeEdges,
-    setEdges: storeSetEdges,
-    removeNode,
-  } = useCanvasStore();
-  const [nodes, setNodes, onNodesChange] = useNodesState(storeNodes);
-  const [edges, setEdges, onEdgesChange] = useEdgesState(
-    normalizeEdges(storeEdges, storeNodes)
-  );
+  const nodes = useCanvasStore((state) => state.nodes);
+  const edges = useCanvasStore((state) => state.edges);
 
-  const prevStoreNodeCountRef = useRef(storeNodes.length);
-  const prevStoreEdgeCountRef = useRef(storeEdges.length);
-  const activeCanvasIdRef = useRef(useCanvasStore.getState().activeCanvasId);
+  const onNodesChange = useCanvasStore((state) => state.onNodesChange);
+
+  const onEdgesChange = useCanvasStore((state) => state.onEdgesChange);
+
+  const selectNode = useCanvasStore((state) => state.selectNode);
+
   const [minimapSize, setMinimapSize] = useState({
     width: 160,
     height: 100,
@@ -87,119 +84,61 @@ export default function CanvasFlow({
     };
   }, []);
 
-  useEffect(() => {
-    const prevCount = prevStoreNodeCountRef.current;
-    const currCount = storeNodes.length;
-    const currentCanvasId = useCanvasStore.getState().activeCanvasId;
+  const onConnect = useCallback((connection: Connection) => {
+    if (connection.source === connection.target) return;
 
-    if (
-      currCount !== prevCount ||
-      currentCanvasId !== activeCanvasIdRef.current
-    ) {
-      prevStoreNodeCountRef.current = currCount;
-      activeCanvasIdRef.current = currentCanvasId;
-      setNodes(storeNodes as never);
-    }
-  }, [storeNodes, setNodes]);
+    const { nodes, edges, setEdges } = useCanvasStore.getState();
 
-  useEffect(() => {
-    const prevCount = prevStoreEdgeCountRef.current;
-    const currCount = storeEdges.length;
-    const currentCanvasId = useCanvasStore.getState().activeCanvasId;
+    const sourceNode = nodes.find((node) => node.id === connection.source);
 
-    if (
-      currCount !== prevCount ||
-      currentCanvasId !== activeCanvasIdRef.current
-    ) {
-      prevStoreEdgeCountRef.current = currCount;
-      setEdges(normalizeEdges(storeEdges, storeNodes));
-    }
-  }, [storeEdges, storeNodes, setEdges]);
+    if (!sourceNode) return;
 
-  const edgeSyncTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  useEffect(() => {
-    if (edgeSyncTimerRef.current) clearTimeout(edgeSyncTimerRef.current);
-    edgeSyncTimerRef.current = setTimeout(() => {
-      storeSetEdges(edges);
-    }, 100);
-    return () => {
-      if (edgeSyncTimerRef.current) clearTimeout(edgeSyncTimerRef.current);
-    };
-  }, [edges, storeSetEdges]);
+    const colors = getNodeColors(sourceNode.data);
 
-  const onConnect = useCallback(
-    (params: Connection) => {
-      if (params.source === params.target) return;
+    const updatedEdges = addEdge(
+      {
+        ...connection,
+        type: "smoothstep",
+        style: {
+          stroke: colors.edge,
+          strokeWidth: 1.8,
+        },
+        interactionWidth: 20,
+      },
+      edges
+    );
 
-      const sourceNode = nodes.find((node) => node.id === params.source);
-
-      if (!sourceNode) return;
-
-      const colors = getNodeColors(sourceNode.data);
-
-      setEdges((eds) =>
-        addEdge(
-          {
-            ...params,
-            type: "smoothstep",
-            style: {
-              stroke: colors.edge,
-              strokeWidth: 1.8,
-            },
-            interactionWidth: 20,
-          },
-          eds
-        )
-      );
-    },
-    [nodes, setEdges]
-  );
+    setEdges(updatedEdges);
+  }, []);
 
   const onNodeClick = useCallback(
-    (_: React.MouseEvent, node: { id: string }) => {
+    (_: React.MouseEvent, node: ResearchFlowNode) => {
       selectNode(node.id);
     },
     [selectNode]
   );
+
+  const onEdgeClick = useCallback(() => {
+    selectNode(null);
+  }, [selectNode]);
 
   const onPaneClickHandler = useCallback(() => {
     selectNode(null);
     onPaneClick?.();
   }, [selectNode, onPaneClick]);
 
-  const onKeyDown = useCallback(
-    (e: React.KeyboardEvent) => {
-      if (e.key === "Delete" || e.key === "Backspace") {
-        const { selectedNodeId } = useCanvasStore.getState();
-        if (selectedNodeId) {
-          setNodes((nds) => nds.filter((n) => n.id !== selectedNodeId));
-          setEdges((eds) =>
-            eds.filter(
-              (e) => e.source !== selectedNodeId && e.target !== selectedNodeId
-            )
-          );
-          removeNode(selectedNodeId);
-          selectNode(null);
-        }
-      }
-    },
-    [setNodes, setEdges, removeNode, selectNode]
-  );
+  const isSelectMode = interactionMode === "select";
 
   return (
-    <div
-      className="w-full h-full"
-      onKeyDown={onKeyDown}
-      tabIndex={0}
-      style={{ outline: "none" }}
-    >
-      <ReactFlow
+    <div className="h-full w-full min-h-0 min-w-0">
+      <ReactFlow<ResearchFlowNode, Edge>
         nodes={nodes}
         edges={edges}
         onNodesChange={onNodesChange}
         onEdgesChange={onEdgesChange}
         onConnect={onConnect}
         onNodeClick={onNodeClick}
+        onEdgeClick={onEdgeClick}
         onPaneClick={onPaneClickHandler}
         onInit={onFlowReady}
         nodeTypes={nodeTypes}
@@ -211,26 +150,29 @@ export default function CanvasFlow({
         }}
         minZoom={0.1}
         maxZoom={2}
-        zoomOnScroll={true}
-        zoomOnPinch={true}
-        zoomOnDoubleClick={true}
-        // panOnDrag={true}
+        zoomOnScroll
+        zoomOnPinch
+        zoomOnDoubleClick
         panOnScroll={false}
         proOptions={{ hideAttribution: true }}
         style={{ background: "var(--background)" }}
-        deleteKeyCode={null}
-        connectionLineStyle={{ stroke: "#C4C4F0", strokeWidth: 1.5 }}
-        connectionLineType={ConnectionLineType.SmoothStep}
+        deleteKeyCode={isSelectMode ? ["Backspace", "Delete"] : null}
+        multiSelectionKeyCode={["Meta", "Control"]}
         connectionMode={ConnectionMode.Loose}
+        connectionLineStyle={{
+          stroke: "#C4C4F0",
+          strokeWidth: 1.5,
+        }}
+        connectionLineType={ConnectionLineType.SmoothStep}
         onMove={(_, viewport) => {
           onZoomChange(viewport.zoom);
         }}
-        panOnDrag={interactionMode === "pan" ? true : [1, 2]}
-        nodesDraggable={interactionMode === "select"}
-        selectionOnDrag={interactionMode === "select"}
+        panOnDrag={isSelectMode ? [1, 2] : true}
+        nodesDraggable={isSelectMode}
+        selectionOnDrag={isSelectMode}
         selectionMode={SelectionMode.Partial}
-        elementsSelectable={interactionMode === "select"}
-        nodesConnectable={interactionMode === "select"}
+        elementsSelectable={isSelectMode}
+        nodesConnectable={isSelectMode}
       >
         <Background
           variant={BackgroundVariant.Dots}
@@ -238,6 +180,7 @@ export default function CanvasFlow({
           size={1}
           color="#C8C8C0"
         />
+
         <MiniMap<ResearchFlowNode>
           style={{
             width: minimapSize.width,
@@ -250,7 +193,6 @@ export default function CanvasFlow({
           nodeColor={(node) => getNodeColors(node.data).edge}
           nodeBorderRadius={3}
           maskColor="rgba(91, 91, 214, 0.06)"
-          // maskStrokeColor="#A8A8D6"
           maskStrokeWidth={1}
           pannable
           zoomable

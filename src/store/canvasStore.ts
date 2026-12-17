@@ -402,6 +402,48 @@ export const useCanvasStore = create<CanvasState>()(
     }),
     {
       name: "research-canvas-store",
+
+      merge: (persistedState, currentState) => {
+        const saved = persistedState as Partial<CanvasState>;
+
+        const merged = {
+          ...currentState,
+          ...saved,
+        };
+
+        const canvases = merged.canvases.map((canvas) => {
+          const nodes = canvas.nodes.map((node) => ({
+            ...node,
+            selected: false,
+            dragging: false,
+          }));
+
+          const edges = normalizeEdges(canvas.edges, nodes).map((edge) => ({
+            ...edge,
+            selected: false,
+          }));
+
+          return {
+            ...canvas,
+            nodes,
+            edges,
+          };
+        });
+
+        const activeCanvas =
+          canvases.find((canvas) => canvas.id === merged.activeCanvasId) ??
+          canvases[0];
+
+        return {
+          ...merged,
+          canvases,
+          activeCanvasId: activeCanvas?.id ?? merged.activeCanvasId,
+          nodes: activeCanvas?.nodes ?? [],
+          edges: activeCanvas?.edges ?? [],
+          selectedNodeId: null,
+          rightPanelOpen: false,
+        };
+      },
     }
   )
 );

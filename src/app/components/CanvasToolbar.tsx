@@ -40,8 +40,18 @@ export default function CanvasToolbar({
 }: CanvasToolbarProps) {
   const [addMenuOpen, setAddMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
-  const { addNode, nodes, selectedNodeId, removeNode, selectNode } =
-    useCanvasStore();
+  const addNode = useCanvasStore((state) => state.addNode);
+
+  const nodes = useCanvasStore((state) => state.nodes);
+
+  const edges = useCanvasStore((state) => state.edges);
+
+  const deleteSelectedElements = useCanvasStore(
+    (state) => state.deleteSelectedElements
+  );
+
+  const hasSelection =
+    nodes.some((node) => node.selected) || edges.some((edge) => edge.selected);
 
   useEffect(() => {
     if (!addMenuOpen) return;
@@ -145,11 +155,8 @@ export default function CanvasToolbar({
   );
 
   const handleDeleteSelected = useCallback(() => {
-    if (selectedNodeId) {
-      removeNode(selectedNodeId);
-      selectNode(null);
-    }
-  }, [selectedNodeId, removeNode, selectNode]);
+    deleteSelectedElements();
+  }, [deleteSelectedElements]);
 
   const addOptions: {
     label: string;
@@ -252,7 +259,7 @@ export default function CanvasToolbar({
           )}
         </div>
 
-        {selectedNodeId && (
+        {hasSelection && (
           <ToolbarButton
             icon={Trash2}
             label="Delete selected node"
