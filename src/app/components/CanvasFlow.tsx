@@ -24,8 +24,11 @@ import "@xyflow/react/dist/style.css";
 
 import { useCanvasStore } from "@/src/store/canvasStore";
 import type { ResearchFlowNode } from "@/src/store/canvasStore";
-
 import { getNodeColors } from "@/src/lib/nodeColors";
+import {
+  getDefaultRelationship,
+  validateConnection,
+} from "@/src/lib/researchRelationships";
 import ResearchNodeComponent from "./ResearchNodeComponent";
 
 const nodeTypes: NodeTypes = {
@@ -84,21 +87,36 @@ export default function CanvasFlow({
     };
   }, []);
 
-  const onConnect = useCallback((connection: Connection) => {
-    if (connection.source === connection.target) return;
+  const isValidConnection = useCallback((connection: Connection | Edge) => {
+    const { nodes, edges } = useCanvasStore.getState();
 
+    return validateConnection(connection, nodes, edges);
+  }, []);
+
+  const onConnect = useCallback((connection: Connection) => {
     const { nodes, edges, setEdges } = useCanvasStore.getState();
+
+    if (!validateConnection(connection, nodes, edges)) {
+      return;
+    }
 
     const sourceNode = nodes.find((node) => node.id === connection.source);
 
-    if (!sourceNode) return;
+    const targetNode = nodes.find((node) => node.id === connection.target);
+
+    if (!sourceNode || !targetNode) return;
 
     const colors = getNodeColors(sourceNode.data);
+
+    const relationship = getDefaultRelationship(sourceNode, targetNode);
 
     const updatedEdges = addEdge(
       {
         ...connection,
         type: "smoothstep",
+        data: {
+          relationship,
+        },
         style: {
           stroke: colors.edge,
           strokeWidth: 1.8,
@@ -137,6 +155,7 @@ export default function CanvasFlow({
         onNodesChange={onNodesChange}
         onEdgesChange={onEdgesChange}
         onConnect={onConnect}
+        isValidConnection={isValidConnection}
         onNodeClick={onNodeClick}
         onEdgeClick={onEdgeClick}
         onPaneClick={onPaneClickHandler}

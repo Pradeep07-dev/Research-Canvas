@@ -521,3 +521,26 @@
 .react-flow__edge:hover .react-flow__edge-path {
   stroke-width: 2.5;
 }
+
+.react-flow__handle.research-handle.connectingfrom {
+  box-shadow: 0 0 0 4px rgba(91, 91, 214, 0.15);
+}
+
+.react-flow__handle.research-handle.connectingto {
+  cursor: not-allowed;
+}
+
+.react-flow__handle.research-handle.connectingto.valid {
+  cursor: crosshair;
+  border-color: #16a34a !important;
+  background-color: #dcfce7 !important;
+  box-shadow: 0 0 0 4px rgba(22, 163, 74, 0.12);
+}
+
+.react-flow__edge.selected .react-flow__edge-path {
+  stroke-width: 3 !important;
+}
+
+.react-flow__edge:hover .react-flow__edge-path {
+  stroke-width: 2.5 !important;
+}
