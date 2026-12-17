@@ -258,7 +258,7 @@ function ResearchNodeComponent({
             </span>
           </div>
 
-          <p className="text-[12px] leading-relaxed text-foreground">
+          <p className="line-clamp-4 whitespace-pre-wrap break-words text-[12px] leading-relaxed text-foreground">
             {n.content}
           </p>
         </div>

@@ -115,6 +115,9 @@ export interface CanvasState {
   setRightPanel: (open: boolean) => void;
 
   addNode: (node: ResearchFlowNode) => void;
+
+  updateNode: (id: string, data: Partial<ResearchNodeData>) => void;
+
   removeNode: (id: string) => void;
 
   removeEdge: (id: string) => void;
@@ -236,6 +239,24 @@ export const useCanvasStore = create<CanvasState>()(
         set((state) =>
           updateActiveGraph(state, [...state.nodes, node], state.edges)
         );
+      },
+
+      updateNode: (id, data) => {
+        set((state) => {
+          const nodes = state.nodes.map((node) =>
+            node.id === id
+              ? {
+                  ...node,
+                  data: {
+                    ...node.data,
+                    ...data,
+                  },
+                }
+              : node
+          );
+
+          return updateActiveGraph(state, nodes, state.edges);
+        });
       },
 
       removeNode: (id) => {

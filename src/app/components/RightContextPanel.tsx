@@ -1,6 +1,7 @@
 "use client";
 import React, { useState } from "react";
 import { useCanvasStore } from "@/src/store/canvasStore";
+import NodeContentEditor from "./NodeContentEditor";
 import {
   X,
   FileText,
@@ -12,6 +13,7 @@ import {
   HelpCircle,
   ChevronDown,
   ChevronRight,
+  Pencil,
 } from "lucide-react";
 
 const tabs = ["Overview", "Summary", "Citations", "Related"];
@@ -21,105 +23,128 @@ export default function RightContextPanel() {
   const [activeTab, setActiveTab] = useState("Overview");
   const [citationsOpen, setCitationsOpen] = useState(true);
 
+  const [editingNodeId, setEditingNodeId] = useState<string | null>(null);
+
   const node = nodes.find((node) => node.id === selectedNodeId);
 
   if (!node) return null;
 
   const { data } = node;
 
+  const isEditing = editingNodeId === node.id;
+
   return (
     <div className="flex h-full min-h-0 flex-col bg-card">
-      <div className="flex shrink-0 items-center justify-between gap-3 border-b border-border px-4 py-3.5">
-        <div className="flex min-w-0 items-center gap-3">
-          <div className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-primary/10">
+      <div className="flex shrink-0 items-center justify-between gap-2 border-b border-border px-4 py-3.5">
+        <div className="flex min-w-0 items-center gap-2.5">
+          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary/10">
             <NodeTypeIcon type={data.type} />
           </div>
 
           <div className="min-w-0">
-            <h2 className="text-sm font-semibold capitalize text-foreground">
+            <h2 className="truncate text-sm font-semibold capitalize text-foreground">
               {data.type} details
             </h2>
 
-            <p className="mt-0.5 text-[11px] text-muted-foreground">
+            <p className="text-[11px] text-muted-foreground">
               Research inspector
             </p>
           </div>
         </div>
 
-        <button
-          type="button"
-          onClick={() => setRightPanel(false)}
-          title="Close details"
-          aria-label="Close details"
-          className="flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-        >
-          <X size={17} />
-        </button>
-      </div>
+        <div className="flex shrink-0 items-center gap-1">
+          {!isEditing && (
+            <button
+              type="button"
+              onClick={() => setEditingNodeId(node.id)}
+              className="flex cursor-pointer items-center gap-1.5 rounded-md px-2.5 py-2 text-xs font-medium text-primary hover:bg-primary/10"
+              aria-label="Edit research item"
+            >
+              <Pencil size={13} />
+              Edit
+            </button>
+          )}
 
-      {data.type === "paper" && (
-        <div className="shrink-0 px-4 pt-4">
-          <div className="flex items-center gap-0.5 rounded-lg bg-muted p-1">
-            {tabs.map((tab) => (
-              <button
-                key={tab}
-                type="button"
-                onClick={() => setActiveTab(tab)}
-                aria-pressed={activeTab === tab}
-                className={`
-                min-w-0 flex-1 cursor-pointer rounded-md
-                px-1.5 py-2 text-[11px] font-medium
-                transition-colors
-                ${
-                  activeTab === tab
-                    ? "bg-card text-primary shadow-sm"
-                    : "text-muted-foreground hover:text-foreground"
-                }
-              `}
-              >
-                {tab}
-              </button>
-            ))}
-          </div>
+          <button
+            type="button"
+            onClick={() => {
+              setEditingNodeId(null);
+              setRightPanel(false);
+            }}
+            className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground"
+            aria-label="Close details"
+          >
+            <X size={17} />
+          </button>
         </div>
-      )}
-
-      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain scrollbar-thin p-4">
-        {data.type === "paper" && data.paper && (
-          <PaperPanelContent
-            paper={data.paper}
-            activeTab={activeTab}
-            citationsOpen={citationsOpen}
-            setCitationsOpen={setCitationsOpen}
-          />
-        )}
-
-        {data.type === "insight" && data.insight && (
-          <InsightPanelContent insight={data.insight} />
-        )}
-
-        {data.type === "question" && data.question && (
-          <QuestionPanelContent question={data.question} />
-        )}
-
-        {data.type === "note" && data.note && (
-          <div className="space-y-3">
-            <h3 className="text-xs font-semibold text-muted-foreground">
-              Research note
-            </h3>
-
-            <div className="rounded-xl border border-border bg-muted/40 p-4">
-              <p className="whitespace-pre-wrap break-words text-sm leading-relaxed text-foreground">
-                {data.note.content}
-              </p>
-            </div>
-          </div>
-        )}
-
-        {data.type === "cluster" && data.cluster && (
-          <ClusterPanelContent cluster={data.cluster} />
-        )}
       </div>
+
+      {isEditing ? (
+        <NodeContentEditor
+          key={node.id}
+          node={node}
+          onClose={() => setEditingNodeId(null)}
+        />
+      ) : (
+        <>
+          {data.type === "paper" && (
+            <div className="shrink-0 px-4 pt-4">
+              <div className="flex gap-0.5 rounded-lg bg-muted p-1">
+                {tabs.map((tab) => (
+                  <button
+                    key={tab}
+                    type="button"
+                    onClick={() => setActiveTab(tab)}
+                    aria-pressed={activeTab === tab}
+                    className={`min-w-0 flex-1 cursor-pointer rounded-md px-1.5 py-2 text-[11px] font-medium transition-colors ${
+                      activeTab === tab
+                        ? "bg-card text-primary shadow-sm"
+                        : "text-muted-foreground hover:text-foreground"
+                    }`}
+                  >
+                    {tab}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain scrollbar-thin p-4">
+            {data.type === "paper" && data.paper && (
+              <PaperPanelContent
+                paper={data.paper}
+                activeTab={activeTab}
+                citationsOpen={citationsOpen}
+                setCitationsOpen={setCitationsOpen}
+              />
+            )}
+
+            {data.type === "insight" && data.insight && (
+              <InsightPanelContent insight={data.insight} />
+            )}
+
+            {data.type === "question" && data.question && (
+              <QuestionPanelContent question={data.question} />
+            )}
+
+            {data.type === "note" && data.note && (
+              <div className="rounded-xl border border-border bg-background p-4">
+                <h3 className="mb-2 text-xs font-semibold text-muted-foreground">
+                  Research note
+                </h3>
+
+                <p className="whitespace-pre-wrap break-words text-sm leading-relaxed text-foreground">
+                  {data.note.content}
+                </p>
+              </div>
+            )}
+
+            {data.type === "cluster" && data.cluster && (
+              <ClusterPanelContent cluster={data.cluster} />
+            )}
+          </div>
+        </>
+      )}
     </div>
   );
 }
