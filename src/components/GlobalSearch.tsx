@@ -1,12 +1,7 @@
 "use client";
 
-import React, {
-  useState,
-  useRef,
-  useCallback,
-  useMemo,
-  useEffect,
-} from "react";
+import { useState, useRef, useMemo, useEffect } from "react";
+
 import {
   Search,
   FileText,
@@ -17,87 +12,32 @@ import {
   X,
   ArrowRight,
 } from "lucide-react";
+
 import { useRouter } from "next/navigation";
-import { mockNodes } from "@/src/data/mockPapers";
-import { ResearchNodeData } from "@/src/store/canvasStore";
+
+import { useCanvasStore, type ResearchFlowNode } from "@/src/store/canvasStore";
+
+import { getNodeColors } from "@/src/lib/nodeColors";
+
+import {
+  getNodeTitle,
+  getNodeSubtitle,
+  getNodeSearchText,
+} from "@/src/lib/researchNodes";
 
 interface SearchResult {
-  id: string;
-  title: string;
-  subtitle: string;
-  type: "paper" | "insight" | "question" | "note" | "cluster";
-  href: string;
+  node: ResearchFlowNode;
+  canvasId: string;
+  canvasTitle: string;
+  searchText: string;
 }
 
-function getNodeResults(): SearchResult[] {
-  return mockNodes.map((node) => {
-    const d = node.data as ResearchNodeData;
-
-    if (d.type === "paper" && d.paper) {
-      return {
-        id: node.id,
-        title: d.paper.title,
-        subtitle: `${d.paper.authors.slice(0, 2).join(", ")} · ${
-          d.paper.year
-        } · ${d.paper.venue}`,
-        type: "paper",
-        href: "/",
-      };
-    }
-
-    if (d.type === "insight" && d.insight) {
-      return {
-        id: node.id,
-        title: `${d.insight.content.slice(0, 60)}...`,
-        subtitle: `AI ${d.insight.type} · ${Math.round(
-          d.insight.confidence * 100
-        )}% confidence`,
-        type: "insight",
-        href: "/",
-      };
-    }
-
-    if (d.type === "question" && d.question) {
-      return {
-        id: node.id,
-        title: d.question.text,
-        subtitle: d.question.answered ? "Answered" : "Open question",
-        type: "question",
-        href: "/",
-      };
-    }
-
-    if (d.type === "note" && d.note) {
-      return {
-        id: node.id,
-        title: `${d.note.content.slice(0, 60)}...`,
-        subtitle: "Note",
-        type: "note",
-        href: "/",
-      };
-    }
-
-    if (d.type === "cluster" && d.cluster) {
-      return {
-        id: node.id,
-        title: d.cluster.label,
-        subtitle: `${d.cluster.theme} · ${d.cluster.paperCount} papers`,
-        type: "cluster",
-        href: "/",
-      };
-    }
-
-    return {
-      id: node.id,
-      title: node.id,
-      subtitle: "",
-      type: d.type,
-      href: "/",
-    };
-  });
+interface GlobalSearchProps {
+  open: boolean;
+  onClose: () => void;
 }
 
-const typeIcons: Record<string, React.ElementType> = {
+const typeIcons = {
   paper: FileText,
   insight: Lightbulb,
   question: HelpCircle,
@@ -105,44 +45,52 @@ const typeIcons: Record<string, React.ElementType> = {
   cluster: Layers,
 };
 
-const typeColors: Record<string, string> = {
-  paper: "text-primary",
-  insight: "text-violet-500",
-  question: "text-amber-500",
-  note: "text-amber-600",
-  cluster: "text-violet-600",
-};
-
-interface GlobalSearchProps {
-  open: boolean;
-  onClose: () => void;
-}
-
 export default function GlobalSearch({ open, onClose }: GlobalSearchProps) {
+  const router = useRouter();
+
+  const canvases = useCanvasStore((state) => state.canvases);
+
+  const activeCanvasId = useCanvasStore((state) => state.activeCanvasId);
+
   const [query, setQuery] = useState("");
   const [activeIndex, setActiveIndex] = useState(0);
 
   const inputRef = useRef<HTMLInputElement>(null);
 
-  const router = useRouter();
+  const resultsRef = useRef<HTMLDivElement>(null);
 
-  const allResults = useMemo(() => getNodeResults(), []);
+  const allResults = useMemo<SearchResult[]>(() => {
+    const orderedCanvases = [
+      ...canvases.filter((canvas) => canvas.id === activeCanvasId),
+      ...canvases.filter((canvas) => canvas.id !== activeCanvasId),
+    ];
+
+    return orderedCanvases.flatMap((canvas) =>
+      canvas.nodes.map((node) => ({
+        node,
+        canvasId: canvas.id,
+        canvasTitle: canvas.title,
+        searchText: [getNodeSearchText(node), canvas.title]
+          .join(" ")
+          .toLowerCase(),
+      }))
+    );
+  }, [canvases, activeCanvasId]);
 
   const results = useMemo(() => {
-    if (!query.trim()) {
+    const searchQuery = query.trim().toLowerCase();
+
+    if (!searchQuery) {
       return allResults.slice(0, 6);
     }
 
-    const q = query.toLowerCase();
+    const terms = searchQuery.split(/\s+/);
 
     return allResults
-      .filter(
-        (result) =>
-          result.title.toLowerCase().includes(q) ||
-          result.subtitle.toLowerCase().includes(q) ||
-          result.type.toLowerCase().includes(q)
+      .filter((result) =>
+        terms.every((term) => result.searchText.includes(term))
       )
-      .slice(0, 8);
+      .slice(0, 12);
   }, [query, allResults]);
 
   useEffect(() => {
@@ -155,6 +103,16 @@ export default function GlobalSearch({ open, onClose }: GlobalSearchProps) {
     return () => clearTimeout(timeout);
   }, [open]);
 
+  useEffect(() => {
+    if (!open) return;
+
+    const activeResult = resultsRef.current?.children[activeIndex];
+
+    activeResult?.scrollIntoView({
+      block: "nearest",
+    });
+  }, [activeIndex, open]);
+
   const resetSearchState = () => {
     setQuery("");
     setActiveIndex(0);
@@ -165,40 +123,49 @@ export default function GlobalSearch({ open, onClose }: GlobalSearchProps) {
     onClose();
   };
 
-  const handleSelect = useCallback(
-    (result: SearchResult) => {
-      resetSearchState();
+  const handleSelect = (result: SearchResult) => {
+    const { activeCanvasId, switchCanvas, selectNode } =
+      useCanvasStore.getState();
 
-      onClose();
+    if (result.canvasId !== activeCanvasId) {
+      switchCanvas(result.canvasId);
+    }
 
-      router.push(result.href);
-    },
-    [onClose, router]
-  );
+    selectNode(result.node.id);
 
-  const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === "Escape") {
+    closeSearch();
+
+    router.push("/");
+  };
+
+  const handleKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
+    if (event.key === "Escape") {
+      event.preventDefault();
       closeSearch();
       return;
     }
 
-    if (e.key === "ArrowDown") {
-      e.preventDefault();
+    if (event.key === "ArrowDown") {
+      event.preventDefault();
 
-      setActiveIndex((prev) => Math.min(prev + 1, results.length - 1));
-
-      return;
-    }
-
-    if (e.key === "ArrowUp") {
-      e.preventDefault();
-
-      setActiveIndex((prev) => Math.max(prev - 1, 0));
+      setActiveIndex((previous) =>
+        Math.min(previous + 1, Math.max(0, results.length - 1))
+      );
 
       return;
     }
 
-    if (e.key === "Enter" && results[activeIndex]) {
+    if (event.key === "ArrowUp") {
+      event.preventDefault();
+
+      setActiveIndex((previous) => Math.max(previous - 1, 0));
+
+      return;
+    }
+
+    if (event.key === "Enter" && results[activeIndex]) {
+      event.preventDefault();
+
       handleSelect(results[activeIndex]);
     }
   };
@@ -213,81 +180,126 @@ export default function GlobalSearch({ open, onClose }: GlobalSearchProps) {
       <div className="absolute inset-0 bg-black/20 backdrop-blur-sm" />
 
       <div
+        role="dialog"
+        aria-modal="true"
+        aria-label="Search research"
         className="relative flex max-h-[80dvh] w-full max-w-[560px] flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-panel animate-fade-in"
-        onClick={(e) => e.stopPropagation()}
+        onClick={(event) => event.stopPropagation()}
       >
-        <div className="flex items-center gap-3 px-4 py-3.5 border-b border-border">
-          <Search size={16} className="text-muted-foreground flex-shrink-0" />
+        <div className="flex shrink-0 items-center gap-3 border-b border-border px-4 py-3.5">
+          <Search size={17} className="shrink-0 text-muted-foreground" />
 
           <input
             ref={inputRef}
             value={query}
-            onChange={(e) => {
-              setQuery(e.target.value);
+            onChange={(event) => {
+              setQuery(event.target.value);
               setActiveIndex(0);
             }}
             onKeyDown={handleKeyDown}
-            placeholder="Search papers, insights, questions..."
-            className="flex-1 bg-transparent text-[14px] text-foreground placeholder-muted-foreground outline-none"
+            placeholder="Search your research..."
+            aria-label="Search research items"
+            className="min-w-0 flex-1 bg-transparent text-sm text-foreground outline-none placeholder:text-muted-foreground"
           />
 
           {query && (
             <button
-              onClick={resetSearchState}
-              className="text-muted-foreground cursor-pointer hover:text-foreground transition-colors"
+              type="button"
+              onClick={() => {
+                resetSearchState();
+                inputRef.current?.focus();
+              }}
               aria-label="Clear search"
+              className="cursor-pointer text-muted-foreground hover:text-foreground"
             >
-              <X size={14} />
+              <X size={15} />
             </button>
           )}
 
-          <kbd className="text-[10px] text-muted-foreground bg-muted border border-border rounded px-1.5 py-0.5 font-mono flex-shrink-0">
-            esc
-          </kbd>
+          <button
+            type="button"
+            onClick={closeSearch}
+            aria-label="Close search"
+            className="cursor-pointer rounded-md border border-border bg-muted px-2 py-1 text-[10px] text-muted-foreground"
+          >
+            <span className="hidden sm:inline">Esc</span>
+
+            <X size={13} className="sm:hidden" />
+          </button>
         </div>
 
-        <div className="min-h-0 max-h-[360px] flex-1 overflow-y-auto overscroll-contain py-1.5 scrollbar-thin">
+        <div className="shrink-0 px-4 pb-1 pt-3">
+          <p className="text-[11px] font-medium text-muted-foreground">
+            {query.trim() ? "Search results" : "Research items"}
+          </p>
+        </div>
+
+        <div
+          ref={resultsRef}
+          className="min-h-0 max-h-[420px] flex-1 overflow-y-auto overscroll-contain scrollbar-thin px-2 pb-2"
+        >
           {results.length === 0 ? (
-            <div className="px-4 py-8 text-center text-[13px] text-muted-foreground">
-              No results for &ldquo;{query}&rdquo;
+            <div className="px-4 py-10 text-center">
+              <Search
+                size={24}
+                className="mx-auto mb-3 text-muted-foreground"
+              />
+
+              <p className="text-sm font-medium text-foreground">
+                No research items found
+              </p>
+
+              <p className="mt-1 text-xs text-muted-foreground">
+                Try a different title, author or keyword.
+              </p>
             </div>
           ) : (
             results.map((result, index) => {
-              const ResultIcon = typeIcons[result.type] || FileText;
+              const { node } = result;
 
-              const color = typeColors[result.type] || "text-primary";
+              const Icon = typeIcons[node.data.type] || FileText;
+
+              const colors = getNodeColors(node.data);
+
+              const isActive = index === activeIndex;
 
               return (
                 <button
-                  key={result.id}
-                  onClick={() => handleSelect(result)}
+                  key={`${result.canvasId}-${node.id}`}
+                  type="button"
                   onMouseEnter={() => setActiveIndex(index)}
-                  className={`w-full flex items-center gap-3 px-4 py-2.5 transition-colors text-left group ${
-                    index === activeIndex ? "bg-muted" : "hover:bg-muted/50"
+                  onClick={() => handleSelect(result)}
+                  className={`flex w-full cursor-pointer items-center gap-3 rounded-lg px-3 py-3 text-left transition-colors ${
+                    isActive ? "bg-primary/5" : "hover:bg-muted"
                   }`}
                 >
                   <div
-                    className={`w-7 h-7 rounded-lg bg-muted flex items-center justify-center flex-shrink-0 ${
-                      index === activeIndex ? "bg-background" : ""
-                    }`}
+                    className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border"
+                    style={{
+                      backgroundColor: colors.background,
+                      borderColor: colors.border,
+                      color: colors.accent,
+                    }}
                   >
-                    <ResultIcon size={13} className={color} />
+                    <Icon size={16} />
                   </div>
 
-                  <div className="flex-1 min-w-0">
-                    <p className="text-[13px] text-foreground font-medium truncate">
-                      {result.title}
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-sm font-medium text-foreground">
+                      {getNodeTitle(node)}
                     </p>
 
-                    <p className="text-[11px] text-muted-foreground truncate">
-                      {result.subtitle}
+                    <p className="mt-0.5 truncate text-[11px] text-muted-foreground">
+                      {getNodeSubtitle(node)}
+                      {" · "}
+                      {result.canvasTitle}
                     </p>
                   </div>
 
                   <ArrowRight
-                    size={13}
-                    className={`text-muted-foreground transition-opacity ${
-                      index === activeIndex ? "opacity-100" : "opacity-0"
+                    size={14}
+                    className={`shrink-0 text-muted-foreground ${
+                      isActive ? "opacity-100" : "opacity-0"
                     }`}
                   />
                 </button>
@@ -296,26 +308,14 @@ export default function GlobalSearch({ open, onClose }: GlobalSearchProps) {
           )}
         </div>
 
-        <div className="px-4 py-2.5 border-t border-border flex items-center gap-4 text-[10px] text-muted-foreground">
-          <span>
-            <kbd className="font-mono bg-muted border border-border rounded px-1 py-0.5">
-              ↑↓
-            </kbd>{" "}
-            navigate
-          </span>
+        <div className="flex shrink-0 items-center justify-between border-t border-border px-4 py-2.5">
+          <div className="hidden items-center gap-3 text-[10px] text-muted-foreground sm:flex">
+            <span>↑ ↓ Navigate</span>
+            <span>↵ Open</span>
+          </div>
 
-          <span>
-            <kbd className="font-mono bg-muted border border-border rounded px-1 py-0.5">
-              ↵
-            </kbd>{" "}
-            select
-          </span>
-
-          <span>
-            <kbd className="font-mono bg-muted border border-border rounded px-1 py-0.5">
-              esc
-            </kbd>{" "}
-            close
+          <span className="text-[10px] text-muted-foreground">
+            {results.length} {results.length === 1 ? "result" : "results"}
           </span>
         </div>
       </div>

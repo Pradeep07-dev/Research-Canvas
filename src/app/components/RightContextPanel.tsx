@@ -2,6 +2,7 @@
 import React, { useState } from "react";
 import { useCanvasStore } from "@/src/store/canvasStore";
 import NodeContentEditor from "./NodeContentEditor";
+import ConnectedResearch from "./ConnectedResearch";
 import {
   X,
   FileText,
@@ -142,6 +143,8 @@ export default function RightContextPanel() {
             {data.type === "cluster" && data.cluster && (
               <ClusterPanelContent cluster={data.cluster} />
             )}
+
+            <ConnectedResearch nodeId={node.id} />
           </div>
         </>
       )}
