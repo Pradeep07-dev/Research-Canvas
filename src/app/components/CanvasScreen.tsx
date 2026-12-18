@@ -1,12 +1,20 @@
 "use client";
+
 import { useState, useCallback, useEffect, useRef } from "react";
+
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
+import toast from "react-hot-toast";
+
 import CanvasToolbar from "./CanvasToolbar";
 import RightContextPanel from "./RightContextPanel";
+import EmptyWorkspace from "./EmptyWorkspace";
+
 import { useCanvasStore } from "@/src/store/canvasStore";
 
 import type { ResearchFlowNode } from "@/src/store/canvasStore";
+import type { Edge, ReactFlowInstance } from "@xyflow/react";
+
 import {
   Network,
   Plus,
@@ -15,8 +23,9 @@ import {
   ChevronDown,
   Search,
   Sparkles,
+  Pencil,
+  Loader2,
 } from "lucide-react";
-import { Edge, ReactFlowInstance } from "@xyflow/react";
 
 const CanvasFlow = dynamic(() => import("./CanvasFlow"), { ssr: false });
 
@@ -28,22 +37,43 @@ export default function CanvasScreen() {
     createCanvas,
     switchCanvas,
     deleteCanvas,
+    renameCanvas,
   } = useCanvasStore();
+
   const [aiBarOpen, setAiBarOpen] = useState(false);
+
   const [flowInstance, setFlowInstance] = useState<ReactFlowInstance<
     ResearchFlowNode,
     Edge
   > | null>(null);
+
   const [showNewCanvasModal, setShowNewCanvasModal] = useState(false);
+
   const [newCanvasTitle, setNewCanvasTitle] = useState("");
+
   const [canvasPanelOpen, setCanvasPanelOpen] = useState(false);
+
   const [zoom, setZoom] = useState(1);
 
   const [interactionMode, setInteractionMode] = useState<"select" | "pan">(
     "select"
   );
+
+  const [isCreating, setIsCreating] = useState(false);
+
+  const [pendingWorkspaceId, setPendingWorkspaceId] = useState<string | null>(
+    null
+  );
+
   const router = useRouter();
+
   const canvasContainerRef = useRef<HTMLDivElement>(null);
+
+  const activeCanvas = canvases.find((canvas) => canvas.id === activeCanvasId);
+
+  const hasWorkspace = Boolean(activeCanvas);
+
+  const isWorkspaceBusy = isCreating || pendingWorkspaceId !== null;
 
   const handleZoomIn = useCallback(() => {
     flowInstance?.zoomIn({ duration: 300 });
@@ -54,7 +84,10 @@ export default function CanvasScreen() {
   }, [flowInstance]);
 
   const handleFitView = useCallback(() => {
-    flowInstance?.fitView({ padding: 0.15, duration: 400 });
+    flowInstance?.fitView({
+      padding: 0.15,
+      duration: 400,
+    });
   }, [flowInstance]);
 
   const handlePaneClick = useCallback(() => {
@@ -102,87 +135,244 @@ export default function CanvasScreen() {
       observer.disconnect();
       clearTimeout(resizeTimer);
     };
-  }, [flowInstance]);
+  }, [flowInstance, hasWorkspace]);
 
   const handleAskAI = useCallback(
     (question: string) => {
       setAiBarOpen(false);
+
       const encoded = encodeURIComponent(question);
+
       router.push(`/ai-workspace?q=${encoded}`);
     },
     [router]
   );
 
-  const handleCreateCanvas = () => {
-    const title = newCanvasTitle.trim() || `New Canvas ${canvases.length + 1}`;
-    createCanvas(title);
-    setNewCanvasTitle("");
-    setShowNewCanvasModal(false);
-    setCanvasPanelOpen(false);
+  const handleCreateCanvas = async () => {
+    if (isWorkspaceBusy) return;
+
+    const title = newCanvasTitle.trim() || "Untitled workspace";
+
+    setIsCreating(true);
+
+    try {
+      await createCanvas(title);
+
+      setNewCanvasTitle("");
+      setShowNewCanvasModal(false);
+      setCanvasPanelOpen(false);
+      setAiBarOpen(false);
+
+      toast.success("Workspace created");
+    } catch (error) {
+      console.error("Workspace creation failed:", error);
+
+      toast.error("Unable to create workspace");
+    } finally {
+      setIsCreating(false);
+    }
   };
 
-  const activeCanvas = canvases.find((c) => c.id === activeCanvasId);
+  const handleRenameCanvas = async (id: string, currentTitle: string) => {
+    if (isWorkspaceBusy) return;
+
+    const title = window.prompt("Rename workspace", currentTitle);
+
+    if (!title?.trim()) return;
+
+    const trimmedTitle = title.trim();
+
+    if (trimmedTitle === currentTitle) return;
+
+    if (trimmedTitle.length > 100) {
+      toast.error("Workspace title must not exceed 100 characters");
+
+      return;
+    }
+
+    setPendingWorkspaceId(id);
+
+    try {
+      await renameCanvas(id, trimmedTitle);
+
+      toast.success("Workspace renamed");
+    } catch (error) {
+      console.error("Workspace rename failed:", error);
+
+      toast.error("Unable to rename workspace");
+    } finally {
+      setPendingWorkspaceId(null);
+    }
+  };
+
+  const handleDeleteCanvas = async (id: string, title: string) => {
+    if (isWorkspaceBusy) return;
+
+    const confirmed = window.confirm(
+      `Delete "${title}"? This action cannot be undone.`
+    );
+
+    if (!confirmed) return;
+
+    setPendingWorkspaceId(id);
+
+    try {
+      await deleteCanvas(id);
+
+      setAiBarOpen(false);
+
+      if (useCanvasStore.getState().canvases.length === 0) {
+        setCanvasPanelOpen(false);
+        setFlowInstance(null);
+        setZoom(1);
+      }
+
+      toast.success("Workspace deleted");
+    } catch (error) {
+      console.error("Workspace deletion failed:", error);
+
+      toast.error("Unable to delete workspace");
+    } finally {
+      setPendingWorkspaceId(null);
+    }
+  };
+
+  const handleSwitchCanvas = (id: string) => {
+    if (isWorkspaceBusy) return;
+
+    switchCanvas(id);
+
+    setCanvasPanelOpen(false);
+    setAiBarOpen(false);
+  };
+
+  const handleCloseCreateModal = () => {
+    if (isCreating) return;
+
+    setShowNewCanvasModal(false);
+    setNewCanvasTitle("");
+  };
 
   return (
     <div className="relative flex h-full w-full min-h-0 min-w-0 flex-col overflow-hidden">
       {canvasPanelOpen && (
-        <div className="absolute left-0 top-0 h-full z-40 w-64 bg-card border-r border-border flex flex-col shadow-panel animate-fade-in">
-          <div className="flex items-center justify-between px-4 py-3 border-b border-border">
+        <div className="absolute left-0 top-0 z-40 flex h-full w-72 max-w-[85%] flex-col border-r border-border bg-card shadow-panel animate-fade-in">
+          <div className="flex shrink-0 items-center justify-between border-b border-border px-4 py-3">
             <span className="text-[13px] font-semibold text-foreground">
-              Research Canvases
+              Research Workspaces
             </span>
+
             <button
+              type="button"
+              aria-label="Close workspace panel"
               onClick={() => setCanvasPanelOpen(false)}
-              className="p-1 rounded-md cursor-pointer text-muted-foreground hover:bg-muted"
+              className="cursor-pointer rounded-md p-1 text-muted-foreground hover:bg-muted"
             >
-              <X size={14} />
+              <X size={16} />
             </button>
           </div>
-          <div className="flex-1 overflow-y-auto scrollbar-thin py-2">
-            {canvases.map((canvas) => (
-              <div
-                key={canvas.id}
-                className={`flex items-center gap-2 px-3 py-2.5 mx-2 rounded-lg cursor-pointer group transition-colors ${
-                  canvas.id === activeCanvasId
-                    ? "bg-primary/10 text-primary"
-                    : "hover:bg-muted text-foreground"
-                }`}
-                onClick={() => {
-                  switchCanvas(canvas.id);
-                  setCanvasPanelOpen(false);
-                }}
-              >
-                <Network size={13} className="flex-shrink-0" />
-                <div className="flex-1 min-w-0">
-                  <p className="text-[12px] font-medium truncate">
-                    {canvas.title}
-                  </p>
-                  <p className="text-[10px] text-muted-foreground">
-                    {canvas.nodes.length} nodes · {canvas.lastAccessed}
-                  </p>
-                </div>
-                {canvases.length > 1 && (
-                  <button
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      deleteCanvas(canvas.id);
-                    }}
-                    className="opacity-0 group-hover:opacity-100 p-1 cursor-pointer rounded text-muted-foreground hover:text-destructive transition-all"
-                    title="Delete canvas"
-                  >
-                    <Trash2 size={11} />
-                  </button>
-                )}
+
+          <div className="min-h-0 flex-1 overflow-y-auto scrollbar-thin py-2">
+            {canvases.length === 0 && (
+              <div className="px-4 py-8 text-center">
+                <Network
+                  size={24}
+                  className="mx-auto mb-3 text-muted-foreground"
+                />
+
+                <p className="text-xs font-medium text-foreground">
+                  No workspaces yet
+                </p>
+
+                <p className="mt-1.5 text-[11px] text-muted-foreground">
+                  Create your first research workspace.
+                </p>
               </div>
-            ))}
+            )}
+
+            {canvases.map((canvas) => {
+              const isActive = canvas.id === activeCanvasId;
+
+              const isPending = pendingWorkspaceId === canvas.id;
+
+              return (
+                <div
+                  key={canvas.id}
+                  className={`group mx-2 flex items-center gap-1 rounded-lg px-2 transition-colors ${
+                    isActive
+                      ? "bg-primary/10 text-primary"
+                      : "text-foreground hover:bg-muted"
+                  }`}
+                >
+                  <button
+                    type="button"
+                    disabled={isWorkspaceBusy}
+                    onClick={() => handleSwitchCanvas(canvas.id)}
+                    className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 py-2.5 text-left disabled:cursor-not-allowed"
+                  >
+                    <Network size={14} className="shrink-0" />
+
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-[12px] font-medium">
+                        {canvas.title}
+                      </p>
+
+                      <p className="truncate text-[10px] text-muted-foreground">
+                        {canvas.nodes.length} nodes
+                        {" · "}
+                        {canvas.lastAccessed}
+                      </p>
+                    </div>
+                  </button>
+
+                  {isPending ? (
+                    <Loader2
+                      size={15}
+                      className="mr-1 shrink-0 animate-spin text-primary"
+                    />
+                  ) : (
+                    <div className="flex shrink-0 items-center gap-0.5 opacity-100 transition-opacity md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100">
+                      <button
+                        type="button"
+                        title="Rename workspace"
+                        aria-label={`Rename ${canvas.title}`}
+                        disabled={isWorkspaceBusy}
+                        onClick={() =>
+                          void handleRenameCanvas(canvas.id, canvas.title)
+                        }
+                        className="flex size-7 cursor-pointer items-center justify-center rounded-md text-muted-foreground hover:bg-card hover:text-foreground disabled:opacity-50"
+                      >
+                        <Pencil size={13} />
+                      </button>
+
+                      <button
+                        type="button"
+                        title="Delete workspace"
+                        aria-label={`Delete ${canvas.title}`}
+                        disabled={isWorkspaceBusy}
+                        onClick={() =>
+                          void handleDeleteCanvas(canvas.id, canvas.title)
+                        }
+                        className="flex size-7 cursor-pointer items-center justify-center rounded-md text-muted-foreground hover:bg-red-50 hover:text-red-600 disabled:opacity-50"
+                      >
+                        <Trash2 size={13} />
+                      </button>
+                    </div>
+                  )}
+                </div>
+              );
+            })}
           </div>
-          <div className="p-3 border-t border-border">
+
+          <div className="shrink-0 border-t border-border p-3">
             <button
+              type="button"
+              disabled={isWorkspaceBusy}
               onClick={() => setShowNewCanvasModal(true)}
-              className="w-full flex items-center justify-center cursor-pointer gap-2 py-2 rounded-lg bg-primary text-primary-foreground text-[12px] font-medium hover:bg-primary/90 transition-all"
+              className="flex w-full cursor-pointer items-center justify-center gap-2 rounded-lg bg-primary py-2.5 text-[12px] font-medium text-primary-foreground transition-colors hover:bg-primary/90 disabled:opacity-50"
             >
-              <Plus size={13} />
-              New Canvas
+              <Plus size={15} />
+              New Workspace
             </button>
           </div>
         </div>
@@ -193,7 +383,7 @@ export default function CanvasScreen() {
           <div className="min-w-0">
             <button
               type="button"
-              onClick={() => setCanvasPanelOpen((prev) => !prev)}
+              onClick={() => setCanvasPanelOpen((previous) => !previous)}
               aria-expanded={canvasPanelOpen}
               className="flex max-w-full cursor-pointer items-center gap-1.5 text-left"
             >
@@ -234,8 +424,9 @@ export default function CanvasScreen() {
 
           <button
             type="button"
-            onClick={() => setAiBarOpen((prev) => !prev)}
-            className="flex h-9 cursor-pointer items-center gap-2 rounded-lg bg-primary/10 px-3 text-xs font-semibold text-primary transition-colors hover:bg-primary/15 sm:px-4 sm:text-[13px]"
+            disabled={!hasWorkspace}
+            onClick={() => setAiBarOpen((previous) => !previous)}
+            className="flex h-9 cursor-pointer items-center gap-2 rounded-lg bg-primary/10 px-3 text-xs font-semibold text-primary transition-colors hover:bg-primary/15 disabled:cursor-not-allowed disabled:opacity-50 sm:px-4 sm:text-[13px]"
           >
             <Sparkles size={16} />
             Ask AI
@@ -244,58 +435,65 @@ export default function CanvasScreen() {
       </header>
 
       <div ref={canvasContainerRef} className="relative min-h-0 min-w-0 flex-1">
-        <CanvasFlow
-          onFlowReady={setFlowInstance}
-          onPaneClick={handlePaneClick}
-          onZoomChange={setZoom}
-          interactionMode={interactionMode}
-        />
-        <CanvasToolbar
-          onZoomIn={handleZoomIn}
-          onZoomOut={handleZoomOut}
-          onFitView={handleFitView}
-          zoom={zoom}
-          interactionMode={interactionMode}
-          onInteractionModeChange={setInteractionMode}
-        />
+        {!hasWorkspace ? (
+          <EmptyWorkspace onCreate={() => setShowNewCanvasModal(true)} />
+        ) : (
+          <>
+            <CanvasFlow
+              onFlowReady={setFlowInstance}
+              onPaneClick={handlePaneClick}
+              onZoomChange={setZoom}
+              interactionMode={interactionMode}
+            />
+
+            <CanvasToolbar
+              onZoomIn={handleZoomIn}
+              onZoomOut={handleZoomOut}
+              onFitView={handleFitView}
+              zoom={zoom}
+              interactionMode={interactionMode}
+              onInteractionModeChange={setInteractionMode}
+            />
+          </>
+        )}
       </div>
 
-      <aside
-        aria-label="Research details"
-        inert={!rightPanelOpen}
-        className={`
-    absolute inset-x-0 bottom-0 z-30
-    h-[60%] max-h-[520px]
-    overflow-hidden rounded-t-2xl
-    border border-border bg-card shadow-lg
-    transition-transform duration-300 ease-in-out
+      {hasWorkspace && (
+        <aside
+          aria-label="Research details"
+          inert={!rightPanelOpen}
+          className={`
+            absolute inset-x-0 bottom-0 z-30
+            h-[60%] max-h-[520px] overflow-hidden
+            rounded-t-2xl border border-border
+            bg-card shadow-lg
+            transition-transform duration-300 ease-in-out
+            md:inset-x-auto md:bottom-3 md:right-3
+            md:top-[76px] md:h-auto md:max-h-none
+            md:w-[340px] md:rounded-xl lg:w-[360px]
+            ${
+              rightPanelOpen
+                ? "translate-y-0 md:translate-x-0"
+                : "translate-y-[calc(100%+12px)] pointer-events-none md:translate-y-0 md:translate-x-[calc(100%+12px)]"
+            }
+          `}
+        >
+          <RightContextPanel />
+        </aside>
+      )}
 
-    md:inset-x-auto md:bottom-3 md:right-3 md:top-[76px]
-    md:h-auto md:max-h-none md:w-[340px]
-    md:rounded-xl
-
-    lg:w-[360px]
-
-    ${
-      rightPanelOpen
-        ? "translate-y-0 md:translate-x-0"
-        : "translate-y-[calc(100%+12px)] pointer-events-none md:translate-y-0 md:translate-x-[calc(100%+12px)]"
-    }
-  `}
-      >
-        <RightContextPanel />
-      </aside>
-
-      {aiBarOpen && (
+      {aiBarOpen && hasWorkspace && (
         <div
-          className="absolute inset-0 z-40 flex items-end justify-center pb-8 px-4"
-          onClick={(e) => {
-            if (e.target === e.currentTarget) setAiBarOpen(false);
+          className="absolute inset-0 z-40 flex items-end justify-center px-4 pb-8"
+          onClick={(event) => {
+            if (event.target === event.currentTarget) {
+              setAiBarOpen(false);
+            }
           }}
         >
           <div
-            className="animate-slide-up w-full max-w-xl"
-            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-xl animate-slide-up"
+            onClick={(event) => event.stopPropagation()}
           >
             <AIActionBar
               onClose={() => setAiBarOpen(false)}
@@ -308,39 +506,96 @@ export default function CanvasScreen() {
       {showNewCanvasModal && (
         <div
           className="absolute inset-0 z-50 flex items-center justify-center bg-black/30 px-4"
-          onClick={(e) => {
-            if (e.target === e.currentTarget) setShowNewCanvasModal(false);
+          onClick={(event) => {
+            if (event.target === event.currentTarget) {
+              handleCloseCreateModal();
+            }
           }}
         >
-          <div className="bg-card border border-border rounded-xl shadow-panel p-5 w-full max-w-sm animate-fade-in">
-            <h3 className="text-[14px] font-semibold text-foreground mb-3">
-              Create New Canvas
-            </h3>
-            <input
-              autoFocus
-              value={newCanvasTitle}
-              onChange={(e) => setNewCanvasTitle(e.target.value)}
-              placeholder="Canvas title..."
-              className="w-full bg-muted border border-border rounded-lg px-3 py-2 text-[13px] text-foreground placeholder-muted-foreground outline-none focus:border-primary mb-3"
-              onKeyDown={(e) => {
-                if (e.key === "Enter") handleCreateCanvas();
-                if (e.key === "Escape") setShowNewCanvasModal(false);
-              }}
-            />
-            <div className="flex gap-2">
-              <button
-                onClick={handleCreateCanvas}
-                className="flex-1 py-2 rounded-lg bg-primary text-primary-foreground text-[13px] font-medium hover:bg-primary/90 transition-all"
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="create-workspace-title"
+            className="w-full max-w-sm rounded-xl border border-border bg-card p-5 shadow-panel animate-fade-in"
+          >
+            <div className="mb-4 flex items-center justify-between">
+              <h3
+                id="create-workspace-title"
+                className="text-sm font-semibold text-foreground"
               >
-                Create
-              </button>
+                Create New Workspace
+              </h3>
+
               <button
-                onClick={() => setShowNewCanvasModal(false)}
-                className="flex-1 py-2 rounded-lg border border-border text-[13px] text-muted-foreground hover:bg-muted transition-colors"
+                type="button"
+                disabled={isCreating}
+                onClick={handleCloseCreateModal}
+                aria-label="Close dialog"
+                className="cursor-pointer rounded-md p-1 text-muted-foreground hover:bg-muted disabled:opacity-50"
               >
-                Cancel
+                <X size={16} />
               </button>
             </div>
+
+            <p className="mb-4 text-xs leading-relaxed text-muted-foreground">
+              Give your workspace a name to start organizing your research.
+            </p>
+
+            <form
+              onSubmit={(event) => {
+                event.preventDefault();
+                void handleCreateCanvas();
+              }}
+            >
+              <label
+                htmlFor="workspace-title"
+                className="mb-1.5 block text-xs font-medium text-foreground"
+              >
+                Workspace name
+              </label>
+
+              <input
+                id="workspace-title"
+                autoFocus
+                value={newCanvasTitle}
+                disabled={isCreating}
+                maxLength={100}
+                onChange={(event) => setNewCanvasTitle(event.target.value)}
+                placeholder="e.g. LLM Research"
+                className="mb-4 w-full rounded-lg border border-border bg-background px-3 py-2.5 text-[13px] text-foreground outline-none placeholder:text-muted-foreground focus:border-primary focus:ring-2 focus:ring-primary/10 disabled:opacity-60"
+                onKeyDown={(event) => {
+                  if (event.key === "Escape") {
+                    handleCloseCreateModal();
+                  }
+                }}
+              />
+
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  disabled={isCreating}
+                  onClick={handleCloseCreateModal}
+                  className="flex-1 cursor-pointer rounded-lg border border-border py-2.5 text-[13px] text-muted-foreground transition-colors hover:bg-muted disabled:opacity-50"
+                >
+                  Cancel
+                </button>
+
+                <button
+                  type="submit"
+                  disabled={isWorkspaceBusy}
+                  className="flex flex-1 cursor-pointer items-center justify-center gap-2 rounded-lg bg-primary py-2.5 text-[13px] font-medium text-primary-foreground transition-colors hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-60"
+                >
+                  {isCreating ? (
+                    <>
+                      <Loader2 size={15} className="animate-spin" />
+                      Creating...
+                    </>
+                  ) : (
+                    "Create workspace"
+                  )}
+                </button>
+              </div>
+            </form>
           </div>
         </div>
       )}
@@ -353,9 +608,10 @@ function AIActionBar({
   onAskAI,
 }: {
   onClose: () => void;
-  onAskAI: (q: string) => void;
+  onAskAI: (query: string) => void;
 }) {
   const [query, setQuery] = useState("");
+
   const suggestions = [
     "Summarize common findings across selected papers",
     "What contradicts this cluster?",
@@ -364,42 +620,56 @@ function AIActionBar({
   ];
 
   const handleSubmit = () => {
-    const q = query.trim();
-    if (q) onAskAI(q);
+    const trimmedQuery = query.trim();
+
+    if (trimmedQuery) {
+      onAskAI(trimmedQuery);
+    }
   };
 
   return (
-    <div className="glass-toolbar rounded-xl shadow-toolbar px-4 py-3">
-      <div className="flex items-center gap-3 mb-3">
-        <div className="w-5 h-5 rounded-full bg-primary/20 flex items-center justify-center flex-shrink-0">
-          <div className="w-2 h-2 rounded-full bg-primary" />
+    <div className="glass-toolbar rounded-xl px-4 py-3 shadow-toolbar">
+      <div className="mb-3 flex items-center gap-3">
+        <div className="flex size-5 shrink-0 items-center justify-center rounded-full bg-primary/20">
+          <div className="size-2 rounded-full bg-primary" />
         </div>
+
         <input
           autoFocus
           value={query}
-          onChange={(e) => setQuery(e.target.value)}
+          onChange={(event) => setQuery(event.target.value)}
           placeholder="Ask AI about the canvas..."
-          className="flex-1 bg-transparent text-[14px] text-foreground placeholder-muted-foreground outline-none"
-          onKeyDown={(e) => {
-            if (e.key === "Escape") onClose();
-            if (e.key === "Enter" && query.trim()) handleSubmit();
+          className="min-w-0 flex-1 bg-transparent text-[14px] text-foreground outline-none placeholder:text-muted-foreground"
+          onKeyDown={(event) => {
+            if (event.key === "Escape") {
+              onClose();
+            }
+
+            if (event.key === "Enter") {
+              handleSubmit();
+            }
           }}
         />
-        <kbd
+
+        <button
+          type="button"
           onClick={onClose}
-          className="text-[10px] text-muted-foreground bg-muted border border-border rounded px-1.5 py-0.5 cursor-pointer font-mono"
+          aria-label="Close AI action bar"
+          className="cursor-pointer rounded border border-border bg-muted px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground"
         >
           esc
-        </kbd>
+        </button>
       </div>
+
       <div className="flex flex-wrap gap-1.5">
-        {suggestions.map((s, i) => (
+        {suggestions.map((suggestion, index) => (
           <button
-            key={`ai-suggestion-${i}`}
-            onClick={() => onAskAI(s)}
-            className="tag-chip bg-muted text-muted-foreground hover:bg-primary/10 hover:text-primary transition-colors cursor-pointer text-[11px]"
+            type="button"
+            key={`ai-suggestion-${index}`}
+            onClick={() => onAskAI(suggestion)}
+            className="tag-chip cursor-pointer bg-muted text-[11px] text-muted-foreground transition-colors hover:bg-primary/10 hover:text-primary"
           >
-            {s}
+            {suggestion}
           </button>
         ))}
       </div>

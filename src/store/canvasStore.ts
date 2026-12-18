@@ -13,6 +13,15 @@ import {
 import { mockNodes, mockEdges } from "@/src/data/mockPapers";
 import { normalizeEdges } from "@/src/lib/canvasEdges";
 
+import {
+  getWorkspaces,
+  createWorkspace,
+  renameWorkspace,
+  deleteWorkspace,
+} from "@/src/lib/actions/workspaceActions";
+
+import { toCanvasSession } from "@/src/lib/workSpaceMaker";
+
 export type NodeType = "paper" | "insight" | "question" | "note" | "cluster";
 
 export interface PaperData {
@@ -126,9 +135,18 @@ export interface CanvasState {
 
   deleteSelectedElements: () => void;
 
-  createCanvas: (title: string) => string;
+  isLoadingWorkspaces: boolean;
+  workspaceError: string | null;
+
+  loadWorkspaces: () => Promise<void>;
+
+  createCanvas: (title: string) => Promise<string>;
+
+  renameCanvas: (id: string, title: string) => Promise<void>;
+
   switchCanvas: (id: string) => void;
-  deleteCanvas: (id: string) => void;
+
+  deleteCanvas: (id: string) => Promise<void>;
 
   addRecentPaper: (paper: RecentPaper) => void;
   removeRecentPaper: (id: string) => void;
@@ -197,12 +215,13 @@ function updateActiveGraph(
 export const useCanvasStore = create<CanvasState>()(
   persist(
     (set, get) => ({
-      canvases: [defaultCanvas],
+      canvases: [],
+      activeCanvasId: "",
+      nodes: [],
+      edges: [],
 
-      activeCanvasId: defaultCanvas.id,
-
-      nodes: defaultCanvas.nodes,
-      edges: defaultCanvas.edges,
+      isLoadingWorkspaces: true,
+      workspaceError: null,
 
       selectedNodeId: null,
 
@@ -328,28 +347,72 @@ export const useCanvasStore = create<CanvasState>()(
         });
       },
 
-      createCanvas: (title) => {
-        const id = `canvas-${crypto.randomUUID()}`;
+      loadWorkspaces: async () => {
+        set({
+          isLoadingWorkspaces: true,
+          workspaceError: null,
+        });
 
-        const newCanvas: CanvasSession = {
-          id,
-          title: title.trim() || "Untitled workspace",
-          createdAt: new Date().toLocaleDateString(),
-          lastAccessed: "Just now",
-          nodes: [],
-          edges: [],
-        };
+        try {
+          const workspaces = await getWorkspaces();
+
+          const canvases = workspaces.map(toCanvasSession);
+
+          const activeCanvas = canvases[0];
+
+          set({
+            canvases,
+            activeCanvasId: activeCanvas?.id ?? "",
+            nodes: activeCanvas?.nodes ?? [],
+            edges: activeCanvas?.edges ?? [],
+            selectedNodeId: null,
+            rightPanelOpen: false,
+          });
+        } catch (error) {
+          console.error("Failed to load workspaces:", error);
+
+          set({
+            workspaceError: "Unable to load your workspaces.",
+          });
+        } finally {
+          set({
+            isLoadingWorkspaces: false,
+          });
+        }
+      },
+
+      createCanvas: async (title) => {
+        const workspace = await createWorkspace(
+          title.trim() || "Untitled workspace"
+        );
+
+        const canvas = toCanvasSession(workspace);
 
         set((state) => ({
-          canvases: [...state.canvases, newCanvas],
-          activeCanvasId: id,
+          canvases: [...state.canvases, canvas],
+          activeCanvasId: canvas.id,
           nodes: [],
           edges: [],
           selectedNodeId: null,
           rightPanelOpen: false,
         }));
 
-        return id;
+        return canvas.id;
+      },
+
+      renameCanvas: async (id, title) => {
+        const workspace = await renameWorkspace(id, title);
+
+        set((state) => ({
+          canvases: state.canvases.map((canvas) =>
+            canvas.id === id
+              ? {
+                  ...canvas,
+                  title: workspace.title,
+                }
+              : canvas
+          ),
+        }));
       },
 
       switchCanvas: (id) => {
@@ -367,43 +430,38 @@ export const useCanvasStore = create<CanvasState>()(
           selected: false,
         }));
 
-        set((state) => ({
+        set({
           activeCanvasId: id,
           nodes,
           edges,
           selectedNodeId: null,
           rightPanelOpen: false,
-
-          canvases: state.canvases.map((item) =>
-            item.id === id
-              ? {
-                  ...item,
-                  nodes,
-                  edges,
-                  lastAccessed: "Just now",
-                }
-              : item
-          ),
-        }));
+        });
       },
 
-      deleteCanvas: (id) => {
-        const { canvases, activeCanvasId } = get();
+      deleteCanvas: async (id) => {
+        await deleteWorkspace(id);
 
-        if (canvases.length <= 1) return;
+        set((state) => {
+          const remaining = state.canvases.filter((canvas) => canvas.id !== id);
 
-        const remaining = canvases.filter((canvas) => canvas.id !== id);
+          if (state.activeCanvasId !== id) {
+            return {
+              canvases: remaining,
+            };
+          }
 
-        if (remaining.length === canvases.length) return;
+          const nextCanvas = remaining[0];
 
-        if (id !== activeCanvasId) {
-          set({ canvases: remaining });
-          return;
-        }
-
-        set({ canvases: remaining });
-
-        get().switchCanvas(remaining[0].id);
+          return {
+            canvases: remaining,
+            activeCanvasId: nextCanvas?.id ?? "",
+            nodes: nextCanvas?.nodes ?? [],
+            edges: nextCanvas?.edges ?? [],
+            selectedNodeId: null,
+            rightPanelOpen: false,
+          };
+        });
       },
 
       addRecentPaper: (paper) => {
@@ -422,49 +480,11 @@ export const useCanvasStore = create<CanvasState>()(
       },
     }),
     {
-      name: "research-canvas-store",
+      name: "research-canvas-preferences",
 
-      merge: (persistedState, currentState) => {
-        const saved = persistedState as Partial<CanvasState>;
-
-        const merged = {
-          ...currentState,
-          ...saved,
-        };
-
-        const canvases = merged.canvases.map((canvas) => {
-          const nodes = canvas.nodes.map((node) => ({
-            ...node,
-            selected: false,
-            dragging: false,
-          }));
-
-          const edges = normalizeEdges(canvas.edges, nodes).map((edge) => ({
-            ...edge,
-            selected: false,
-          }));
-
-          return {
-            ...canvas,
-            nodes,
-            edges,
-          };
-        });
-
-        const activeCanvas =
-          canvases.find((canvas) => canvas.id === merged.activeCanvasId) ??
-          canvases[0];
-
-        return {
-          ...merged,
-          canvases,
-          activeCanvasId: activeCanvas?.id ?? merged.activeCanvasId,
-          nodes: activeCanvas?.nodes ?? [],
-          edges: activeCanvas?.edges ?? [],
-          selectedNodeId: null,
-          rightPanelOpen: false,
-        };
-      },
+      partialize: (state) => ({
+        sidebarCollapsed: state.sidebarCollapsed,
+      }),
     }
   )
 );

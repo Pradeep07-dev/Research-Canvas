@@ -7,6 +7,8 @@ import { auth } from "@/src/auth";
 
 import AppLayout from "@/src/components/AppLayout";
 
+import WorkspaceInitializer from "@/src/components/WorkspaceInitializer";
+
 interface WorkspaceLayoutProps {
   children: ReactNode;
 }
@@ -22,7 +24,9 @@ export default async function WorkspaceLayout({
 
   return (
     <SessionProvider session={session}>
-      <AppLayout>{children}</AppLayout>
+      <WorkspaceInitializer key={session.user.id}>
+        <AppLayout>{children}</AppLayout>
+      </WorkspaceInitializer>
     </SessionProvider>
   );
 }
