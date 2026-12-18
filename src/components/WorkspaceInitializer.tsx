@@ -5,6 +5,7 @@ import { useEffect, type ReactNode } from "react";
 import { Loader2, AlertCircle } from "lucide-react";
 
 import { useCanvasStore } from "@/src/store/canvasStore";
+import { useResearchChatStore } from "@/src/store/researchChatStore";
 
 interface WorkspaceInitializerProps {
   children: ReactNode;
@@ -20,6 +21,8 @@ export default function WorkspaceInitializer({
   const error = useCanvasStore((state) => state.workspaceError);
 
   useEffect(() => {
+    useResearchChatStore.getState().resetConversations();
+
     void loadWorkspaces();
   }, [loadWorkspaces]);
 

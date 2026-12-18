@@ -1,0 +1,370 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+
+import {
+  Sparkles,
+  X,
+  ArrowUp,
+  Square,
+  Loader2,
+  MessageSquarePlus,
+  AlertCircle,
+} from "lucide-react";
+
+import {
+  useResearchChatStore,
+  type ResearchMessage,
+} from "@/src/store/researchChatStore";
+
+import { streamResearchChat } from "@/src/lib/ai/streamResearchChat";
+
+interface ResearchAssistantProps {
+  workspaceId: string;
+  workspaceTitle: string;
+  onClose: () => void;
+}
+
+const EMPTY_MESSAGES: ResearchMessage[] = [];
+
+const suggestions = [
+  "Help me understand a research topic",
+  "How can I identify research gaps?",
+  "Help me compare research methodologies",
+];
+
+export default function ResearchAssistant({
+  workspaceId,
+  workspaceTitle,
+  onClose,
+}: ResearchAssistantProps) {
+  const messages = useResearchChatStore(
+    (state) => state.conversations[workspaceId] ?? EMPTY_MESSAGES
+  );
+
+  const addMessage = useResearchChatStore((state) => state.addMessage);
+
+  const appendMessageContent = useResearchChatStore(
+    (state) => state.appendMessageContent
+  );
+
+  const clearConversation = useResearchChatStore(
+    (state) => state.clearConversation
+  );
+
+  const [input, setInput] = useState("");
+  const [isStreaming, setIsStreaming] = useState(false);
+
+  const [error, setError] = useState<string | null>(null);
+
+  const abortRef = useRef<AbortController | null>(null);
+
+  const scrollRef = useRef<HTMLDivElement>(null);
+
+  const inputRef = useRef<HTMLTextAreaElement>(null);
+
+  useEffect(() => {
+    return () => {
+      abortRef.current?.abort();
+    };
+  }, []);
+
+  useEffect(() => {
+    const container = scrollRef.current;
+
+    if (container) {
+      container.scrollTop = container.scrollHeight;
+    }
+  }, [messages, isStreaming]);
+
+  const sendMessage = async (value: string) => {
+    const content = value.trim();
+
+    if (!content || abortRef.current) return;
+
+    const controller = new AbortController();
+
+    abortRef.current = controller;
+
+    const userMessage: ResearchMessage = {
+      id: crypto.randomUUID(),
+      role: "user",
+      content,
+      createdAt: new Date().toISOString(),
+    };
+
+    const assistantMessage: ResearchMessage = {
+      id: crypto.randomUUID(),
+      role: "assistant",
+      content: "",
+      createdAt: new Date().toISOString(),
+    };
+
+    const previousMessages =
+      useResearchChatStore.getState().conversations[workspaceId] ?? [];
+
+    addMessage(workspaceId, userMessage);
+    addMessage(workspaceId, assistantMessage);
+
+    setInput("");
+    setError(null);
+    setIsStreaming(true);
+
+    try {
+      await streamResearchChat({
+        messages: [...previousMessages, userMessage],
+
+        signal: controller.signal,
+
+        onChunk: (chunk) => {
+          if (controller.signal.aborted) return;
+
+          appendMessageContent(workspaceId, assistantMessage.id, chunk);
+        },
+      });
+    } catch (error) {
+      if (!controller.signal.aborted) {
+        console.error("Research assistant error:", error);
+
+        setError("Unable to complete the response. Please try again.");
+      }
+    } finally {
+      if (abortRef.current === controller) {
+        abortRef.current = null;
+        setIsStreaming(false);
+      }
+    }
+  };
+
+  const handleStop = () => {
+    abortRef.current?.abort();
+  };
+
+  const handleNewConversation = () => {
+    if (abortRef.current) return;
+
+    if (
+      messages.length > 0 &&
+      !window.confirm(
+        "Start a new conversation? The current conversation will be cleared."
+      )
+    ) {
+      return;
+    }
+
+    clearConversation(workspaceId);
+    setInput("");
+    setError(null);
+
+    inputRef.current?.focus();
+  };
+
+  return (
+    <section className="flex h-full min-h-0 min-w-0 flex-col bg-card">
+      <header className="flex shrink-0 items-center justify-between gap-2 border-b border-border px-4 py-3.5">
+        <div className="flex min-w-0 items-center gap-2.5">
+          <div className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
+            <Sparkles size={18} />
+          </div>
+
+          <div className="min-w-0">
+            <h2 className="truncate text-[13px] font-semibold text-foreground">
+              Research Assistant
+            </h2>
+
+            <p className="mt-0.5 truncate text-[11px] text-muted-foreground">
+              {workspaceTitle}
+            </p>
+          </div>
+        </div>
+
+        <div className="flex shrink-0 items-center gap-1">
+          <button
+            type="button"
+            title="New conversation"
+            aria-label="New conversation"
+            disabled={isStreaming}
+            onClick={handleNewConversation}
+            className="flex size-8 cursor-pointer items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-40"
+          >
+            <MessageSquarePlus size={17} />
+          </button>
+
+          <button
+            type="button"
+            title="Close assistant"
+            aria-label="Close assistant"
+            onClick={onClose}
+            className="flex size-8 cursor-pointer items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
+          >
+            <X size={18} />
+          </button>
+        </div>
+      </header>
+
+      <div
+        ref={scrollRef}
+        className="min-h-0 flex-1 overflow-y-auto overscroll-contain scrollbar-thin px-4 py-5"
+      >
+        {messages.length === 0 ? (
+          <div className="flex min-h-full flex-col justify-center">
+            <div className="mb-4 flex size-12 items-center justify-center rounded-xl bg-primary/10 text-primary">
+              <Sparkles size={24} />
+            </div>
+
+            <h3 className="text-base font-semibold tracking-tight text-foreground">
+              Explore your research
+            </h3>
+
+            <p className="mt-2 text-[13px] leading-relaxed text-muted-foreground">
+              Ask questions, explore concepts and discover new research
+              directions.
+            </p>
+
+            <div className="mt-6 space-y-2">
+              <p className="mb-3 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+                Try asking
+              </p>
+
+              {suggestions.map((suggestion) => (
+                <button
+                  key={suggestion}
+                  type="button"
+                  onClick={() => void sendMessage(suggestion)}
+                  className="w-full cursor-pointer rounded-lg border border-border px-3 py-3 text-left text-xs leading-relaxed text-foreground transition-colors hover:border-primary/30 hover:bg-primary/5"
+                >
+                  {suggestion}
+                </button>
+              ))}
+            </div>
+          </div>
+        ) : (
+          <div className="space-y-6">
+            {messages.map((message, index) => {
+              const isLastMessage = index === messages.length - 1;
+
+              if (message.role === "user") {
+                return (
+                  <div key={message.id} className="flex justify-end">
+                    <div className="max-w-[90%] whitespace-pre-wrap break-words rounded-2xl rounded-br-md bg-primary/10 px-3.5 py-3 text-[13px] leading-relaxed text-foreground">
+                      {message.content}
+                    </div>
+                  </div>
+                );
+              }
+
+              if (!message.content && !(isStreaming && isLastMessage)) {
+                return null;
+              }
+
+              return (
+                <div key={message.id} className="min-w-0">
+                  <div className="mb-2 flex items-center gap-2">
+                    <Sparkles size={15} className="text-primary" />
+
+                    <span className="text-xs font-semibold text-foreground">
+                      Assistant
+                    </span>
+                  </div>
+
+                  {message.content ? (
+                    <div className="whitespace-pre-wrap break-words text-[13px] leading-[1.8] text-foreground">
+                      {message.content}
+
+                      {isStreaming && isLastMessage && (
+                        <span className="ml-1 inline-block h-3.5 w-1.5 animate-pulse rounded-sm bg-primary align-middle" />
+                      )}
+                    </div>
+                  ) : (
+                    <div className="flex items-center gap-2 py-2 text-xs text-muted-foreground">
+                      <Loader2 size={14} className="animate-spin" />
+                      Thinking...
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        )}
+
+        {error && (
+          <div
+            role="alert"
+            className="mt-4 flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 p-3 text-xs leading-relaxed text-red-600"
+          >
+            <AlertCircle size={15} className="mt-0.5 shrink-0" />
+
+            {error}
+          </div>
+        )}
+      </div>
+
+      <footer className="shrink-0 border-t border-border p-3">
+        <form
+          onSubmit={(event) => {
+            event.preventDefault();
+
+            void sendMessage(input);
+          }}
+          className="rounded-xl border border-border bg-background p-2.5 transition-colors focus-within:border-primary/40"
+        >
+          <textarea
+            ref={inputRef}
+            value={input}
+            onChange={(event) => setInput(event.target.value)}
+            placeholder="Ask a research question..."
+            aria-label="Research question"
+            rows={3}
+            maxLength={8000}
+            className="w-full resize-none bg-transparent px-1 py-1 text-[13px] leading-relaxed text-foreground outline-none placeholder:text-muted-foreground"
+            onKeyDown={(event) => {
+              if (
+                event.key === "Enter" &&
+                !event.shiftKey &&
+                !event.nativeEvent.isComposing
+              ) {
+                event.preventDefault();
+
+                if (!isStreaming) {
+                  void sendMessage(input);
+                }
+              }
+            }}
+          />
+
+          <div className="flex items-center justify-between gap-2">
+            <span className="px-1 text-[10px] text-muted-foreground">
+              Research assistant
+            </span>
+
+            {isStreaming ? (
+              <button
+                type="button"
+                title="Stop response"
+                aria-label="Stop response"
+                onClick={handleStop}
+                className="flex size-8 cursor-pointer items-center justify-center rounded-lg bg-primary text-primary-foreground hover:opacity-90"
+              >
+                <Square size={13} fill="currentColor" />
+              </button>
+            ) : (
+              <button
+                type="submit"
+                title="Send message"
+                aria-label="Send message"
+                disabled={!input.trim()}
+                className="flex size-8 cursor-pointer items-center justify-center rounded-lg bg-primary text-primary-foreground hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                <ArrowUp size={18} />
+              </button>
+            )}
+          </div>
+        </form>
+
+        <p className="mt-2 text-center text-[10px] text-muted-foreground">
+          AI can make mistakes. Verify research findings.
+        </p>
+      </footer>
+    </section>
+  );
+}

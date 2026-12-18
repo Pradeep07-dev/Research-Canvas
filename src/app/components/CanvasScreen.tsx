@@ -3,19 +3,19 @@
 import { useState, useCallback, useEffect, useRef } from "react";
 
 import dynamic from "next/dynamic";
-import { useRouter } from "next/navigation";
 import toast from "react-hot-toast";
 
 import CanvasToolbar from "./CanvasToolbar";
 import RightContextPanel from "./RightContextPanel";
 import EmptyWorkspace from "./EmptyWorkspace";
+import SaveStatusIndicator from "./SaveStatusIndicator";
+import ResearchAssistant from "./ResearchAssistant";
 
 import { useCanvasStore } from "@/src/store/canvasStore";
 
 import type { ResearchFlowNode } from "@/src/store/canvasStore";
-import type { Edge, ReactFlowInstance } from "@xyflow/react";
 
-import SaveStatusIndicator from "./SaveStatusIndicator";
+import type { Edge, ReactFlowInstance } from "@xyflow/react";
 
 import {
   Network,
@@ -40,9 +40,10 @@ export default function CanvasScreen() {
     switchCanvas,
     deleteCanvas,
     renameCanvas,
+    setRightPanel,
   } = useCanvasStore();
 
-  const [aiBarOpen, setAiBarOpen] = useState(false);
+  const [assistantOpen, setAssistantOpen] = useState(false);
 
   const [flowInstance, setFlowInstance] = useState<ReactFlowInstance<
     ResearchFlowNode,
@@ -67,8 +68,6 @@ export default function CanvasScreen() {
     null
   );
 
-  const router = useRouter();
-
   const canvasContainerRef = useRef<HTMLDivElement>(null);
 
   const activeCanvas = canvases.find((canvas) => canvas.id === activeCanvasId);
@@ -91,10 +90,6 @@ export default function CanvasScreen() {
       duration: 400,
     });
   }, [flowInstance]);
-
-  const handlePaneClick = useCallback(() => {
-    setAiBarOpen(false);
-  }, []);
 
   useEffect(() => {
     const container = canvasContainerRef.current;
@@ -139,16 +134,16 @@ export default function CanvasScreen() {
     };
   }, [flowInstance, hasWorkspace]);
 
-  const handleAskAI = useCallback(
-    (question: string) => {
-      setAiBarOpen(false);
+  const handleToggleAssistant = () => {
+    if (!hasWorkspace) return;
 
-      const encoded = encodeURIComponent(question);
+    if (!assistantOpen) {
+      setRightPanel(false);
+      setCanvasPanelOpen(false);
+    }
 
-      router.push(`/ai-workspace?q=${encoded}`);
-    },
-    [router]
-  );
+    setAssistantOpen((previous) => !previous);
+  };
 
   const handleCreateCanvas = async () => {
     if (isWorkspaceBusy) return;
@@ -163,7 +158,7 @@ export default function CanvasScreen() {
       setNewCanvasTitle("");
       setShowNewCanvasModal(false);
       setCanvasPanelOpen(false);
-      setAiBarOpen(false);
+      setAssistantOpen(false);
 
       toast.success("Workspace created");
     } catch (error) {
@@ -221,7 +216,9 @@ export default function CanvasScreen() {
     try {
       await deleteCanvas(id);
 
-      setAiBarOpen(false);
+      if (id === activeCanvasId) {
+        setAssistantOpen(false);
+      }
 
       if (useCanvasStore.getState().canvases.length === 0) {
         setCanvasPanelOpen(false);
@@ -243,9 +240,7 @@ export default function CanvasScreen() {
     if (isWorkspaceBusy) return;
 
     switchCanvas(id);
-
     setCanvasPanelOpen(false);
-    setAiBarOpen(false);
   };
 
   const handleCloseCreateModal = () => {
@@ -371,7 +366,7 @@ export default function CanvasScreen() {
               type="button"
               disabled={isWorkspaceBusy}
               onClick={() => setShowNewCanvasModal(true)}
-              className="flex w-full cursor-pointer items-center justify-center gap-2 rounded-lg bg-primary py-2.5 text-[12px] font-medium text-primary-foreground transition-colors hover:bg-primary/90 disabled:opacity-50"
+              className="flex w-full cursor-pointer items-center justify-center gap-2 rounded-lg bg-primary py-2.5 text-[12px] font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
             >
               <Plus size={15} />
               New Workspace
@@ -433,8 +428,13 @@ export default function CanvasScreen() {
           <button
             type="button"
             disabled={!hasWorkspace}
-            onClick={() => setAiBarOpen((previous) => !previous)}
-            className="flex h-9 cursor-pointer items-center gap-2 rounded-lg bg-primary/10 px-3 text-xs font-semibold text-primary transition-colors hover:bg-primary/15 disabled:cursor-not-allowed disabled:opacity-50 sm:px-4 sm:text-[13px]"
+            aria-expanded={assistantOpen}
+            onClick={handleToggleAssistant}
+            className={`flex h-9 cursor-pointer items-center gap-2 rounded-lg px-3 text-xs font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50 sm:px-4 sm:text-[13px] ${
+              assistantOpen
+                ? "bg-primary text-primary-foreground"
+                : "bg-primary/10 text-primary hover:bg-primary/15"
+            }`}
           >
             <Sparkles size={16} />
             Ask AI
@@ -442,74 +442,78 @@ export default function CanvasScreen() {
         </div>
       </header>
 
-      <div ref={canvasContainerRef} className="relative min-h-0 min-w-0 flex-1">
-        {!hasWorkspace ? (
-          <EmptyWorkspace onCreate={() => setShowNewCanvasModal(true)} />
-        ) : (
-          <>
-            <CanvasFlow
-              onFlowReady={setFlowInstance}
-              onPaneClick={handlePaneClick}
-              onZoomChange={setZoom}
-              interactionMode={interactionMode}
-            />
+      <div className="relative flex min-h-0 min-w-0 flex-1 overflow-hidden">
+        <div
+          ref={canvasContainerRef}
+          className="relative min-h-0 min-w-0 flex-1 overflow-hidden"
+        >
+          {!hasWorkspace ? (
+            <EmptyWorkspace onCreate={() => setShowNewCanvasModal(true)} />
+          ) : (
+            <>
+              <CanvasFlow
+                onFlowReady={setFlowInstance}
+                onZoomChange={setZoom}
+                interactionMode={interactionMode}
+              />
 
-            <CanvasToolbar
-              onZoomIn={handleZoomIn}
-              onZoomOut={handleZoomOut}
-              onFitView={handleFitView}
-              zoom={zoom}
-              interactionMode={interactionMode}
-              onInteractionModeChange={setInteractionMode}
+              <CanvasToolbar
+                onZoomIn={handleZoomIn}
+                onZoomOut={handleZoomOut}
+                onFitView={handleFitView}
+                zoom={zoom}
+                interactionMode={interactionMode}
+                onInteractionModeChange={setInteractionMode}
+              />
+
+              <aside
+                aria-label="Research details"
+                inert={!rightPanelOpen}
+                className={`
+                  absolute inset-x-0 bottom-0 z-30
+                  h-[60%] max-h-[520px] overflow-hidden
+                  rounded-t-2xl border border-border
+                  bg-card shadow-lg
+                  transition-transform duration-300 ease-in-out
+                  md:inset-x-auto md:bottom-3 md:right-3
+                  md:top-3 md:h-auto md:max-h-none
+                  md:w-[340px] md:rounded-xl lg:w-[360px]
+                  ${
+                    rightPanelOpen
+                      ? "translate-y-0 md:translate-x-0"
+                      : "translate-y-[calc(100%+12px)] pointer-events-none md:translate-y-0 md:translate-x-[calc(100%+12px)]"
+                  }
+                `}
+              >
+                <RightContextPanel />
+              </aside>
+            </>
+          )}
+        </div>
+
+        {activeCanvas && (
+          <aside
+            aria-label="Research assistant"
+            aria-hidden={!assistantOpen}
+            inert={!assistantOpen}
+            className={`
+              absolute inset-0 z-40 min-h-0
+              min-w-0 overflow-hidden bg-card
+              lg:relative lg:inset-auto lg:z-auto
+              lg:shrink-0 lg:border-l lg:border-border
+              lg:w-[340px] xl:w-[380px] 2xl:w-[420px]
+              ${assistantOpen ? "flex flex-col" : "hidden"}
+            `}
+          >
+            <ResearchAssistant
+              key={activeCanvas.id}
+              workspaceId={activeCanvas.id}
+              workspaceTitle={activeCanvas.title}
+              onClose={() => setAssistantOpen(false)}
             />
-          </>
+          </aside>
         )}
       </div>
-
-      {hasWorkspace && (
-        <aside
-          aria-label="Research details"
-          inert={!rightPanelOpen}
-          className={`
-            absolute inset-x-0 bottom-0 z-30
-            h-[60%] max-h-[520px] overflow-hidden
-            rounded-t-2xl border border-border
-            bg-card shadow-lg
-            transition-transform duration-300 ease-in-out
-            md:inset-x-auto md:bottom-3 md:right-3
-            md:top-[76px] md:h-auto md:max-h-none
-            md:w-[340px] md:rounded-xl lg:w-[360px]
-            ${
-              rightPanelOpen
-                ? "translate-y-0 md:translate-x-0"
-                : "translate-y-[calc(100%+12px)] pointer-events-none md:translate-y-0 md:translate-x-[calc(100%+12px)]"
-            }
-          `}
-        >
-          <RightContextPanel />
-        </aside>
-      )}
-
-      {aiBarOpen && hasWorkspace && (
-        <div
-          className="absolute inset-0 z-40 flex items-end justify-center px-4 pb-8"
-          onClick={(event) => {
-            if (event.target === event.currentTarget) {
-              setAiBarOpen(false);
-            }
-          }}
-        >
-          <div
-            className="w-full max-w-xl animate-slide-up"
-            onClick={(event) => event.stopPropagation()}
-          >
-            <AIActionBar
-              onClose={() => setAiBarOpen(false)}
-              onAskAI={handleAskAI}
-            />
-          </div>
-        </div>
-      )}
 
       {showNewCanvasModal && (
         <div
@@ -552,6 +556,7 @@ export default function CanvasScreen() {
             <form
               onSubmit={(event) => {
                 event.preventDefault();
+
                 void handleCreateCanvas();
               }}
             >
@@ -583,7 +588,7 @@ export default function CanvasScreen() {
                   type="button"
                   disabled={isCreating}
                   onClick={handleCloseCreateModal}
-                  className="flex-1 cursor-pointer rounded-lg border border-border py-2.5 text-[13px] text-muted-foreground transition-colors hover:bg-muted disabled:opacity-50"
+                  className="flex-1 cursor-pointer rounded-lg border border-border py-2.5 text-[13px] text-muted-foreground hover:bg-muted disabled:opacity-50"
                 >
                   Cancel
                 </button>
@@ -591,7 +596,7 @@ export default function CanvasScreen() {
                 <button
                   type="submit"
                   disabled={isWorkspaceBusy}
-                  className="flex flex-1 cursor-pointer items-center justify-center gap-2 rounded-lg bg-primary py-2.5 text-[13px] font-medium text-primary-foreground transition-colors hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-60"
+                  className="flex flex-1 cursor-pointer items-center justify-center gap-2 rounded-lg bg-primary py-2.5 text-[13px] font-medium text-primary-foreground hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-60"
                 >
                   {isCreating ? (
                     <>
@@ -607,80 +612,6 @@ export default function CanvasScreen() {
           </div>
         </div>
       )}
-    </div>
-  );
-}
-
-function AIActionBar({
-  onClose,
-  onAskAI,
-}: {
-  onClose: () => void;
-  onAskAI: (query: string) => void;
-}) {
-  const [query, setQuery] = useState("");
-
-  const suggestions = [
-    "Summarize common findings across selected papers",
-    "What contradicts this cluster?",
-    "Identify missing research directions",
-    "Explain the relationship between these concepts",
-  ];
-
-  const handleSubmit = () => {
-    const trimmedQuery = query.trim();
-
-    if (trimmedQuery) {
-      onAskAI(trimmedQuery);
-    }
-  };
-
-  return (
-    <div className="glass-toolbar rounded-xl px-4 py-3 shadow-toolbar">
-      <div className="mb-3 flex items-center gap-3">
-        <div className="flex size-5 shrink-0 items-center justify-center rounded-full bg-primary/20">
-          <div className="size-2 rounded-full bg-primary" />
-        </div>
-
-        <input
-          autoFocus
-          value={query}
-          onChange={(event) => setQuery(event.target.value)}
-          placeholder="Ask AI about the canvas..."
-          className="min-w-0 flex-1 bg-transparent text-[14px] text-foreground outline-none placeholder:text-muted-foreground"
-          onKeyDown={(event) => {
-            if (event.key === "Escape") {
-              onClose();
-            }
-
-            if (event.key === "Enter") {
-              handleSubmit();
-            }
-          }}
-        />
-
-        <button
-          type="button"
-          onClick={onClose}
-          aria-label="Close AI action bar"
-          className="cursor-pointer rounded border border-border bg-muted px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground"
-        >
-          esc
-        </button>
-      </div>
-
-      <div className="flex flex-wrap gap-1.5">
-        {suggestions.map((suggestion, index) => (
-          <button
-            type="button"
-            key={`ai-suggestion-${index}`}
-            onClick={() => onAskAI(suggestion)}
-            className="tag-chip cursor-pointer bg-muted text-[11px] text-muted-foreground transition-colors hover:bg-primary/10 hover:text-primary"
-          >
-            {suggestion}
-          </button>
-        ))}
-      </div>
     </div>
   );
 }
