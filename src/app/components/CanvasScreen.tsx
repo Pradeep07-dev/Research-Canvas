@@ -15,7 +15,7 @@ import { useCanvasStore } from "@/src/store/canvasStore";
 import type { ResearchFlowNode } from "@/src/store/canvasStore";
 import type { Edge, ReactFlowInstance } from "@xyflow/react";
 
-import SaveWorkspaceButton from "./SaveWorkspaceButton";
+import SaveStatusIndicator from "./SaveStatusIndicator";
 
 import {
   Network,
@@ -399,14 +399,19 @@ export default function CanvasScreen() {
               />
             </button>
 
-            <p className="mt-0.5 truncate text-[11px] text-muted-foreground">
-              Research workspace
-            </p>
+            <div className="mt-0.5">
+              {hasWorkspace ? (
+                <SaveStatusIndicator />
+              ) : (
+                <p className="truncate text-[11px] text-muted-foreground">
+                  Research workspace
+                </p>
+              )}
+            </div>
           </div>
         </div>
 
         <div className="flex shrink-0 items-center gap-2 sm:gap-3">
-          {hasWorkspace && <SaveWorkspaceButton />}
           <button
             type="button"
             title="Search"

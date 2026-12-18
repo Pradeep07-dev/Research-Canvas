@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { useSession, signOut } from "next-auth/react";
 
 import { ChevronsUpDown, LogOut, Loader2 } from "lucide-react";
+import { hasUnsavedChanges } from "@/src/lib/canvasAutosave";
 
 interface UserProfileProps {
   collapsed?: boolean;
@@ -65,6 +66,13 @@ export default function UserProfile({ collapsed = false }: UserProfileProps) {
     setError("");
 
     try {
+      if (hasUnsavedChanges()) {
+        const confirmed = window.confirm(
+          "You have unsaved changes. Are you sure you want to sign out?"
+        );
+
+        if (!confirmed) return;
+      }
       await signOut({
         redirect: false,
       });
