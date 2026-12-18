@@ -15,6 +15,8 @@ import { useCanvasStore } from "@/src/store/canvasStore";
 import type { ResearchFlowNode } from "@/src/store/canvasStore";
 import type { Edge, ReactFlowInstance } from "@xyflow/react";
 
+import SaveWorkspaceButton from "./SaveWorkspaceButton";
+
 import {
   Network,
   Plus,
@@ -404,6 +406,7 @@ export default function CanvasScreen() {
         </div>
 
         <div className="flex shrink-0 items-center gap-2 sm:gap-3">
+          {hasWorkspace && <SaveWorkspaceButton />}
           <button
             type="button"
             title="Search"

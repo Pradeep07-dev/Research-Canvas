@@ -1,11 +1,12 @@
 "use server";
 
-import { and, eq, desc } from "drizzle-orm";
+import { and, eq, desc, inArray } from "drizzle-orm";
 import { z } from "zod";
 
 import { auth } from "@/src/auth";
 import { db } from "@/src/db";
-import { workspaces } from "@/src/db/schema";
+
+import { workspaces, researchNodes, researchEdges } from "@/src/db/schema";
 
 const titleSchema = z.string().trim().min(1).max(100);
 const workspaceIdSchema = z.string().uuid();
@@ -23,11 +24,63 @@ async function requireUserId() {
 export async function getWorkspaces() {
   const userId = await requireUserId();
 
-  return db
-    .select()
-    .from(workspaces)
-    .where(eq(workspaces.userId, userId))
-    .orderBy(desc(workspaces.updatedAt));
+  return db.transaction(
+    async (tx) => {
+      const userWorkspaces = await tx
+        .select()
+        .from(workspaces)
+        .where(eq(workspaces.userId, userId))
+        .orderBy(desc(workspaces.updatedAt));
+
+      if (userWorkspaces.length === 0) {
+        return [];
+      }
+
+      const workspaceIds = userWorkspaces.map((workspace) => workspace.id);
+
+      const nodes = await tx
+        .select()
+        .from(researchNodes)
+        .where(inArray(researchNodes.workspaceId, workspaceIds));
+
+      const edges = await tx
+        .select()
+        .from(researchEdges)
+        .where(inArray(researchEdges.workspaceId, workspaceIds));
+
+      const nodesByWorkspace = new Map<string, typeof nodes>();
+
+      const edgesByWorkspace = new Map<string, typeof edges>();
+
+      for (const node of nodes) {
+        const existing = nodesByWorkspace.get(node.workspaceId) ?? [];
+
+        existing.push(node);
+
+        nodesByWorkspace.set(node.workspaceId, existing);
+      }
+
+      for (const edge of edges) {
+        const existing = edgesByWorkspace.get(edge.workspaceId) ?? [];
+
+        existing.push(edge);
+
+        edgesByWorkspace.set(edge.workspaceId, existing);
+      }
+
+      return userWorkspaces.map((workspace) => ({
+        ...workspace,
+
+        nodes: nodesByWorkspace.get(workspace.id) ?? [],
+
+        edges: edgesByWorkspace.get(workspace.id) ?? [],
+      }));
+    },
+    {
+      isolationLevel: "repeatable read",
+      accessMode: "read only",
+    }
+  );
 }
 
 export async function createWorkspace(title: string) {
