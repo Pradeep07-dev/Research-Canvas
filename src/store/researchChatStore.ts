@@ -6,6 +6,7 @@ export interface ResearchMessage {
   content: string;
   createdAt: string;
   contextTitles?: string[];
+  connectedContextTitles?: string[];
 }
 
 interface ResearchChatState {

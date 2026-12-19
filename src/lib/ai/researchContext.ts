@@ -1,6 +1,19 @@
+import type { Edge } from "@xyflow/react";
 import type { ResearchFlowNode } from "@/src/store/canvasStore";
 
+import { getConnectedNodes } from "./connectedContext";
+import { getNodeTitle } from "@/src/lib/researchNodes";
+
 export const MAX_CONTEXT_NODES = 8;
+
+const MAX_NODE_CONTENT_LENGTH = 4000;
+
+interface ResearchContextOptions {
+  nodes: ResearchFlowNode[];
+  edges: Edge[];
+  selectedNodeIds: string[];
+  includeConnected?: boolean;
+}
 
 export function buildNodeContext(node: ResearchFlowNode): string {
   const { data } = node;
@@ -74,6 +87,7 @@ export function buildNodeContext(node: ResearchFlowNode): string {
         `Node ID: ${node.id}`,
         `Label: ${cluster.label}`,
         `Theme: ${cluster.theme}`,
+        `Paper count: ${cluster.paperCount}`,
       ].join("\n");
     }
 
@@ -82,23 +96,92 @@ export function buildNodeContext(node: ResearchFlowNode): string {
   }
 }
 
-export function buildResearchContext(
-  nodes: ResearchFlowNode[],
-  selectedNodeIds: string[]
-): string {
-  const nodeMap = new Map(nodes.map((node) => [node.id, node]));
-
-  return [...new Set(selectedNodeIds)]
-    .slice(0, MAX_CONTEXT_NODES)
-    .map((id) => nodeMap.get(id))
-    .filter((node): node is ResearchFlowNode => node !== undefined)
+function formatNodes(nodes: ResearchFlowNode[]): string {
+  return nodes
     .map((node, index) => {
       const content = buildNodeContext(node);
 
-      return content
-        ? `Research item ${index + 1}:\n${content.slice(0, 4000)}`
-        : "";
+      if (!content) return "";
+
+      return [
+        `Research item ${index + 1}:`,
+        content.slice(0, MAX_NODE_CONTENT_LENGTH),
+      ].join("\n");
     })
     .filter(Boolean)
     .join("\n\n---\n\n");
+}
+
+export function buildResearchContext({
+  nodes,
+  edges,
+  selectedNodeIds,
+  includeConnected = false,
+}: ResearchContextOptions) {
+  const nodeMap = new Map(nodes.map((node) => [node.id, node]));
+
+  const selectedNodes = [...new Set(selectedNodeIds)]
+    .map((id) => nodeMap.get(id))
+    .filter((node): node is ResearchFlowNode => node !== undefined)
+    .slice(0, MAX_CONTEXT_NODES);
+
+  const connectedNodes = includeConnected
+    ? getConnectedNodes({
+        nodes,
+        edges,
+        selectedNodeIds: selectedNodes.map((node) => node.id),
+      })
+    : [];
+
+  const contextNodes = [...selectedNodes, ...connectedNodes];
+
+  const contextNodeIds = new Set(contextNodes.map((node) => node.id));
+
+  const relationships = edges
+    .filter(
+      (edge) =>
+        contextNodeIds.has(edge.source) && contextNodeIds.has(edge.target)
+    )
+    .map((edge) => {
+      const source = nodeMap.get(edge.source);
+      const target = nodeMap.get(edge.target);
+
+      if (!source || !target) return "";
+
+      const relationship =
+        typeof edge.data?.relationship === "string"
+          ? edge.data.relationship
+          : "related";
+
+      return [
+        `${getNodeTitle(source)} (${source.id})`,
+        `--[${relationship}]-->`,
+        `${getNodeTitle(target)} (${target.id})`,
+      ].join(" ");
+    })
+    .filter(Boolean);
+
+  const sections: string[] = [];
+
+  if (selectedNodes.length) {
+    sections.push(
+      `MANUALLY SELECTED RESEARCH:\n\n${formatNodes(selectedNodes)}`
+    );
+  }
+
+  if (connectedNodes.length) {
+    sections.push(`CONNECTED RESEARCH:\n\n${formatNodes(connectedNodes)}`);
+  }
+
+  if (relationships.length) {
+    sections.push(
+      `USER-DEFINED RESEARCH RELATIONSHIPS:\n\n${relationships.join("\n")}`
+    );
+  }
+
+  return {
+    context: sections.join("\n\n"),
+    selectedNodes,
+    connectedNodes,
+  };
 }

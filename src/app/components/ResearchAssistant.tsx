@@ -11,6 +11,7 @@ import {
   MessageSquarePlus,
   AlertCircle,
   Paperclip,
+  Network,
 } from "lucide-react";
 
 import {
@@ -26,6 +27,7 @@ import { getNodeTitle } from "@/src/lib/researchNodes";
 
 import ConfirmDialog from "@/src/components/ui/ConfirmDialog";
 import ResearchContextPicker from "./ResearchContextPicker";
+import ConnectedContextToggle from "./ConnectedContextToggle";
 
 interface ResearchAssistantProps {
   workspaceId: string;
@@ -68,6 +70,8 @@ export default function ResearchAssistant({
 
   const [selectedContextIds, setSelectedContextIds] = useState<string[]>([]);
 
+  const [includeConnected, setIncludeConnected] = useState(false);
+
   const abortRef = useRef<AbortController | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
@@ -95,13 +99,12 @@ export default function ResearchAssistant({
       .getState()
       .canvases.find((canvas) => canvas.id === workspaceId);
 
-    const nodes = canvas?.nodes ?? [];
-
-    const context = buildResearchContext(nodes, selectedContextIds);
-
-    const contextTitles = nodes
-      .filter((node) => selectedContextIds.includes(node.id))
-      .map(getNodeTitle);
+    const { context, selectedNodes, connectedNodes } = buildResearchContext({
+      nodes: canvas?.nodes ?? [],
+      edges: canvas?.edges ?? [],
+      selectedNodeIds: selectedContextIds,
+      includeConnected,
+    });
 
     const controller = new AbortController();
 
@@ -112,7 +115,8 @@ export default function ResearchAssistant({
       role: "user",
       content,
       createdAt: new Date().toISOString(),
-      contextTitles,
+      contextTitles: selectedNodes.map(getNodeTitle),
+      connectedContextTitles: connectedNodes.map(getNodeTitle),
     };
 
     const assistantMessage: ResearchMessage = {
@@ -152,7 +156,6 @@ export default function ResearchAssistant({
     try {
       await streamResearchChat({
         messages: [...previousMessages, userMessage],
-
         context,
         signal: controller.signal,
 
@@ -190,6 +193,13 @@ export default function ResearchAssistant({
     abortRef.current?.abort();
   };
 
+  const resetComposer = () => {
+    setInput("");
+    setError(null);
+    setSelectedContextIds([]);
+    setIncludeConnected(false);
+  };
+
   const handleNewConversation = () => {
     if (abortRef.current) return;
 
@@ -198,10 +208,16 @@ export default function ResearchAssistant({
       return;
     }
 
-    setInput("");
-    setError(null);
-    setSelectedContextIds([]);
+    resetComposer();
     inputRef.current?.focus();
+  };
+
+  const handleContextChange = (ids: string[]) => {
+    setSelectedContextIds(ids);
+
+    if (!ids.length) {
+      setIncludeConnected(false);
+    }
   };
 
   return (
@@ -262,8 +278,8 @@ export default function ResearchAssistant({
             </h3>
 
             <p className="mt-2 text-[13px] leading-relaxed text-muted-foreground">
-              Attach research nodes to ask questions about your papers, notes
-              and insights.
+              Attach research nodes and their connections to explore your
+              papers, notes and insights.
             </p>
 
             <div className="mt-6 space-y-2">
@@ -292,10 +308,15 @@ export default function ResearchAssistant({
               const isLastMessage = index === messages.length - 1;
 
               if (message.role === "user") {
+                const hasContext = Boolean(
+                  message.contextTitles?.length ||
+                    message.connectedContextTitles?.length
+                );
+
                 return (
                   <div key={message.id} className="flex justify-end">
                     <div className="min-w-0 max-w-[90%] rounded-2xl rounded-br-md bg-primary/10 px-3.5 py-3">
-                      {Boolean(message.contextTitles?.length) && (
+                      {hasContext && (
                         <div className="mb-2 space-y-1 border-b border-primary/10 pb-2">
                           {message.contextTitles?.map((title, index) => (
                             <div
@@ -307,6 +328,31 @@ export default function ResearchAssistant({
                               <span className="truncate">{title}</span>
                             </div>
                           ))}
+
+                          {Boolean(message.connectedContextTitles?.length) && (
+                            <details className="text-[10px] text-primary">
+                              <summary className="cursor-pointer">
+                                <span className="inline-flex items-center gap-1.5">
+                                  <Network size={11} className="shrink-0" />
+                                  {message.connectedContextTitles?.length}{" "}
+                                  connected nodes
+                                </span>
+                              </summary>
+
+                              <div className="mt-1.5 space-y-1 pl-3">
+                                {message.connectedContextTitles?.map(
+                                  (title, index) => (
+                                    <p
+                                      key={`${title}-${index}`}
+                                      className="truncate"
+                                    >
+                                      {title}
+                                    </p>
+                                  )
+                                )}
+                              </div>
+                            </details>
+                          )}
                         </div>
                       )}
 
@@ -375,7 +421,15 @@ export default function ResearchAssistant({
           <ResearchContextPicker
             workspaceId={workspaceId}
             selectedIds={selectedContextIds}
-            onChange={setSelectedContextIds}
+            onChange={handleContextChange}
+            disabled={isStreaming}
+          />
+
+          <ConnectedContextToggle
+            workspaceId={workspaceId}
+            selectedIds={selectedContextIds}
+            enabled={includeConnected}
+            onChange={setIncludeConnected}
             disabled={isStreaming}
           />
 
@@ -445,9 +499,7 @@ export default function ResearchAssistant({
         onClose={() => setShowClearDialog(false)}
         onConfirm={() => {
           clearConversation(workspaceId);
-          setInput("");
-          setError(null);
-          setSelectedContextIds([]);
+          resetComposer();
         }}
       />
     </section>
