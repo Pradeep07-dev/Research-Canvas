@@ -1,10 +1,12 @@
 "use client";
 
 import { useState, useEffect, useRef } from "react";
-import { Copy, Check, Sparkles, Loader2 } from "lucide-react";
+import { Copy, Check, Sparkles, Loader2, Lightbulb } from "lucide-react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import toast from "react-hot-toast";
+
+import { useCanvasStore } from "@/src/store/canvasStore";
 
 interface AssistantMessageProps {
   content: string;
@@ -18,6 +20,8 @@ export default function AssistantMessage({
   const [copied, setCopied] = useState(false);
 
   const copyTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const addNode = useCanvasStore((state) => state.addNode);
 
   useEffect(() => {
     return () => {
@@ -43,6 +47,41 @@ export default function AssistantMessage({
     } catch {
       toast.error("Unable to copy response");
     }
+  };
+
+  const handleSaveInsight = () => {
+    const { nodes, activeCanvasId } = useCanvasStore.getState();
+
+    if (!activeCanvasId || !content.trim()) {
+      return;
+    }
+
+    const id = crypto.randomUUID();
+
+    const rightmostPosition = nodes.length
+      ? Math.max(...nodes.map((node) => node.position.x)) + 320
+      : 100;
+
+    addNode({
+      id,
+      type: "researchNode",
+      position: {
+        x: rightmostPosition,
+        y: 100,
+      },
+      data: {
+        type: "insight",
+        insight: {
+          id,
+          content,
+          type: "synthesis",
+          sourceIds: [],
+          confidence: 0,
+        },
+      },
+    });
+
+    toast.success("Insight added to canvas");
   };
 
   return (
@@ -75,7 +114,7 @@ export default function AssistantMessage({
           </div>
 
           {!isStreaming && (
-            <div className="mt-3 flex items-center gap-1">
+            <div className="mt-3 flex flex-wrap items-center gap-2">
               <button
                 type="button"
                 onClick={() => void handleCopy()}
@@ -88,6 +127,15 @@ export default function AssistantMessage({
                 ) : (
                   <Copy size={14} />
                 )}
+              </button>
+
+              <button
+                type="button"
+                onClick={handleSaveInsight}
+                className="flex cursor-pointer items-center gap-1.5 rounded-md border border-border px-2 py-1.5 text-[11px] font-medium text-muted-foreground transition-colors hover:border-primary/30 hover:bg-primary/5 hover:text-primary"
+              >
+                <Lightbulb size={13} />
+                Save as insight
               </button>
             </div>
           )}

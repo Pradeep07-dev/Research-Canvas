@@ -72,6 +72,12 @@ export default function ResearchAssistant({
 
   const [includeConnected, setIncludeConnected] = useState(false);
 
+  const workspaceNodeCount = useCanvasStore(
+    (state) =>
+      state.canvases.find((canvas) => canvas.id === workspaceId)?.nodes
+        .length ?? 0
+  );
+
   const abortRef = useRef<AbortController | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
@@ -99,11 +105,18 @@ export default function ResearchAssistant({
       .getState()
       .canvases.find((canvas) => canvas.id === workspaceId);
 
+    const nodes = canvas?.nodes ?? [];
+    const hasManualContext = selectedContextIds.length > 0;
+
+    const contextNodeIds = hasManualContext
+      ? selectedContextIds
+      : nodes.map((node) => node.id);
+
     const { context, selectedNodes, connectedNodes } = buildResearchContext({
-      nodes: canvas?.nodes ?? [],
+      nodes,
       edges: canvas?.edges ?? [],
-      selectedNodeIds: selectedContextIds,
-      includeConnected,
+      selectedNodeIds: contextNodeIds,
+      includeConnected: hasManualContext && includeConnected,
     });
 
     const controller = new AbortController();
@@ -401,6 +414,13 @@ export default function ResearchAssistant({
           }}
           className="rounded-xl border border-border bg-background p-2.5 transition-colors focus-within:border-primary/40"
         >
+          {selectedContextIds.length === 0 && workspaceNodeCount > 0 && (
+            <div className="mb-2 inline-flex max-w-full items-center gap-1.5 rounded-md border border-primary/15 bg-primary/5 px-2 py-1.5 text-[11px] text-primary">
+              <Network size={12} className="shrink-0" />
+
+              <span>Current workspace context</span>
+            </div>
+          )}
           <ResearchContextPicker
             workspaceId={workspaceId}
             selectedIds={selectedContextIds}
