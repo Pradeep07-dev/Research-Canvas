@@ -11,6 +11,9 @@ import EmptyWorkspace from "./EmptyWorkspace";
 import SaveStatusIndicator from "./SaveStatusIndicator";
 import ResearchAssistant from "./ResearchAssistant";
 
+import ConfirmDialog from "@/src/components/ui/ConfirmDialog";
+import InputDialog from "@/src/components/ui/InputDialog";
+
 import { useCanvasStore } from "@/src/store/canvasStore";
 
 import type { ResearchFlowNode } from "@/src/store/canvasStore";
@@ -30,6 +33,11 @@ import {
 } from "lucide-react";
 
 const CanvasFlow = dynamic(() => import("./CanvasFlow"), { ssr: false });
+
+interface WorkspaceDialogData {
+  id: string;
+  title: string;
+}
 
 export default function CanvasScreen() {
   const {
@@ -52,8 +60,6 @@ export default function CanvasScreen() {
 
   const [showNewCanvasModal, setShowNewCanvasModal] = useState(false);
 
-  const [newCanvasTitle, setNewCanvasTitle] = useState("");
-
   const [canvasPanelOpen, setCanvasPanelOpen] = useState(false);
 
   const [zoom, setZoom] = useState(1);
@@ -67,6 +73,12 @@ export default function CanvasScreen() {
   const [pendingWorkspaceId, setPendingWorkspaceId] = useState<string | null>(
     null
   );
+
+  const [workspaceToRename, setWorkspaceToRename] =
+    useState<WorkspaceDialogData | null>(null);
+
+  const [workspaceToDelete, setWorkspaceToDelete] =
+    useState<WorkspaceDialogData | null>(null);
 
   const canvasContainerRef = useRef<HTMLDivElement>(null);
 
@@ -145,18 +157,16 @@ export default function CanvasScreen() {
     setAssistantOpen((previous) => !previous);
   };
 
-  const handleCreateCanvas = async () => {
-    if (isWorkspaceBusy) return;
-
-    const title = newCanvasTitle.trim() || "Untitled workspace";
+  const handleCreateCanvas = async (title: string) => {
+    if (isWorkspaceBusy) {
+      throw new Error("Another workspace action is pending");
+    }
 
     setIsCreating(true);
 
     try {
       await createCanvas(title);
 
-      setNewCanvasTitle("");
-      setShowNewCanvasModal(false);
       setCanvasPanelOpen(false);
       setAssistantOpen(false);
 
@@ -165,51 +175,43 @@ export default function CanvasScreen() {
       console.error("Workspace creation failed:", error);
 
       toast.error("Unable to create workspace");
+
+      throw error;
     } finally {
       setIsCreating(false);
     }
   };
 
-  const handleRenameCanvas = async (id: string, currentTitle: string) => {
-    if (isWorkspaceBusy) return;
-
-    const title = window.prompt("Rename workspace", currentTitle);
-
-    if (!title?.trim()) return;
-
-    const trimmedTitle = title.trim();
-
-    if (trimmedTitle === currentTitle) return;
-
-    if (trimmedTitle.length > 100) {
-      toast.error("Workspace title must not exceed 100 characters");
-
-      return;
+  const handleRenameCanvas = async (title: string) => {
+    if (!workspaceToRename || isWorkspaceBusy) {
+      throw new Error("Unable to rename workspace");
     }
+
+    const { id } = workspaceToRename;
 
     setPendingWorkspaceId(id);
 
     try {
-      await renameCanvas(id, trimmedTitle);
+      await renameCanvas(id, title);
 
       toast.success("Workspace renamed");
     } catch (error) {
       console.error("Workspace rename failed:", error);
 
       toast.error("Unable to rename workspace");
+
+      throw error;
     } finally {
       setPendingWorkspaceId(null);
     }
   };
 
-  const handleDeleteCanvas = async (id: string, title: string) => {
-    if (isWorkspaceBusy) return;
+  const handleDeleteCanvas = async () => {
+    if (!workspaceToDelete || isWorkspaceBusy) {
+      throw new Error("Unable to delete workspace");
+    }
 
-    const confirmed = window.confirm(
-      `Delete "${title}"? This action cannot be undone.`
-    );
-
-    if (!confirmed) return;
+    const { id } = workspaceToDelete;
 
     setPendingWorkspaceId(id);
 
@@ -231,6 +233,8 @@ export default function CanvasScreen() {
       console.error("Workspace deletion failed:", error);
 
       toast.error("Unable to delete workspace");
+
+      throw error;
     } finally {
       setPendingWorkspaceId(null);
     }
@@ -241,13 +245,6 @@ export default function CanvasScreen() {
 
     switchCanvas(id);
     setCanvasPanelOpen(false);
-  };
-
-  const handleCloseCreateModal = () => {
-    if (isCreating) return;
-
-    setShowNewCanvasModal(false);
-    setNewCanvasTitle("");
   };
 
   return (
@@ -335,7 +332,10 @@ export default function CanvasScreen() {
                         aria-label={`Rename ${canvas.title}`}
                         disabled={isWorkspaceBusy}
                         onClick={() =>
-                          void handleRenameCanvas(canvas.id, canvas.title)
+                          setWorkspaceToRename({
+                            id: canvas.id,
+                            title: canvas.title,
+                          })
                         }
                         className="flex size-7 cursor-pointer items-center justify-center rounded-md text-muted-foreground hover:bg-card hover:text-foreground disabled:opacity-50"
                       >
@@ -348,7 +348,10 @@ export default function CanvasScreen() {
                         aria-label={`Delete ${canvas.title}`}
                         disabled={isWorkspaceBusy}
                         onClick={() =>
-                          void handleDeleteCanvas(canvas.id, canvas.title)
+                          setWorkspaceToDelete({
+                            id: canvas.id,
+                            title: canvas.title,
+                          })
                         }
                         className="flex size-7 cursor-pointer items-center justify-center rounded-md text-muted-foreground hover:bg-red-50 hover:text-red-600 disabled:opacity-50"
                       >
@@ -515,103 +518,42 @@ export default function CanvasScreen() {
         )}
       </div>
 
-      {showNewCanvasModal && (
-        <div
-          className="absolute inset-0 z-50 flex items-center justify-center bg-black/30 px-4"
-          onClick={(event) => {
-            if (event.target === event.currentTarget) {
-              handleCloseCreateModal();
-            }
-          }}
-        >
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="create-workspace-title"
-            className="w-full max-w-sm rounded-xl border border-border bg-card p-5 shadow-panel animate-fade-in"
-          >
-            <div className="mb-4 flex items-center justify-between">
-              <h3
-                id="create-workspace-title"
-                className="text-sm font-semibold text-foreground"
-              >
-                Create New Workspace
-              </h3>
+      <InputDialog
+        open={showNewCanvasModal}
+        title="Create workspace"
+        description="Create a workspace to organize your research, connect ideas and explore new topics."
+        label="Workspace name"
+        placeholder="e.g. LLM Research"
+        confirmLabel="Create workspace"
+        maxLength={100}
+        onClose={() => setShowNewCanvasModal(false)}
+        onConfirm={handleCreateCanvas}
+      />
 
-              <button
-                type="button"
-                disabled={isCreating}
-                onClick={handleCloseCreateModal}
-                aria-label="Close dialog"
-                className="cursor-pointer rounded-md p-1 text-muted-foreground hover:bg-muted disabled:opacity-50"
-              >
-                <X size={16} />
-              </button>
-            </div>
+      <InputDialog
+        open={workspaceToRename !== null}
+        title="Rename workspace"
+        description="Give your research workspace a new name."
+        label="Workspace name"
+        initialValue={workspaceToRename?.title ?? ""}
+        placeholder="Enter workspace name"
+        confirmLabel="Save changes"
+        maxLength={100}
+        onClose={() => setWorkspaceToRename(null)}
+        onConfirm={handleRenameCanvas}
+      />
 
-            <p className="mb-4 text-xs leading-relaxed text-muted-foreground">
-              Give your workspace a name to start organizing your research.
-            </p>
-
-            <form
-              onSubmit={(event) => {
-                event.preventDefault();
-
-                void handleCreateCanvas();
-              }}
-            >
-              <label
-                htmlFor="workspace-title"
-                className="mb-1.5 block text-xs font-medium text-foreground"
-              >
-                Workspace name
-              </label>
-
-              <input
-                id="workspace-title"
-                autoFocus
-                value={newCanvasTitle}
-                disabled={isCreating}
-                maxLength={100}
-                onChange={(event) => setNewCanvasTitle(event.target.value)}
-                placeholder="e.g. LLM Research"
-                className="mb-4 w-full rounded-lg border border-border bg-background px-3 py-2.5 text-[13px] text-foreground outline-none placeholder:text-muted-foreground focus:border-primary focus:ring-2 focus:ring-primary/10 disabled:opacity-60"
-                onKeyDown={(event) => {
-                  if (event.key === "Escape") {
-                    handleCloseCreateModal();
-                  }
-                }}
-              />
-
-              <div className="flex gap-2">
-                <button
-                  type="button"
-                  disabled={isCreating}
-                  onClick={handleCloseCreateModal}
-                  className="flex-1 cursor-pointer rounded-lg border border-border py-2.5 text-[13px] text-muted-foreground hover:bg-muted disabled:opacity-50"
-                >
-                  Cancel
-                </button>
-
-                <button
-                  type="submit"
-                  disabled={isWorkspaceBusy}
-                  className="flex flex-1 cursor-pointer items-center justify-center gap-2 rounded-lg bg-primary py-2.5 text-[13px] font-medium text-primary-foreground hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-60"
-                >
-                  {isCreating ? (
-                    <>
-                      <Loader2 size={15} className="animate-spin" />
-                      Creating...
-                    </>
-                  ) : (
-                    "Create workspace"
-                  )}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
+      <ConfirmDialog
+        open={workspaceToDelete !== null}
+        title="Delete workspace?"
+        description={`Are you sure you want to delete "${
+          workspaceToDelete?.title ?? ""
+        }"? All research nodes and connections in this workspace will be permanently deleted.`}
+        confirmLabel="Delete workspace"
+        variant="danger"
+        onClose={() => setWorkspaceToDelete(null)}
+        onConfirm={handleDeleteCanvas}
+      />
     </div>
   );
 }

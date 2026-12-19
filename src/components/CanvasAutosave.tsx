@@ -4,7 +4,7 @@ import { useEffect } from "react";
 
 import {
   startCanvasAutosave,
-  hasUnsavedChanges,
+  shouldWarnBeforeUnload,
 } from "@/src/lib/canvasAutosave";
 
 export default function CanvasAutosave() {
@@ -12,10 +12,9 @@ export default function CanvasAutosave() {
     const stopAutosave = startCanvasAutosave();
 
     const handleBeforeUnload = (event: BeforeUnloadEvent) => {
-      if (!hasUnsavedChanges()) return;
+      if (!shouldWarnBeforeUnload()) return;
 
       event.preventDefault();
-
       event.returnValue = "";
     };
 

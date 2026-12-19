@@ -44,6 +44,7 @@ const timers = new Map<string, ReturnType<typeof setTimeout>>();
 const savedSnapshots = new Map<string, string>();
 
 const savingWorkspaces = new Set<string>();
+const pendingSaves = new Map<string, Promise<void>>();
 
 let running = false;
 
@@ -84,7 +85,7 @@ function scheduleSave(id: string) {
   timers.set(id, timer);
 }
 
-export async function savePendingWorkspace(id: string) {
+async function executeWorkspaceSave(id: string) {
   clearTimer(id);
 
   if (savingWorkspaces.has(id)) return;
@@ -133,6 +134,22 @@ export async function savePendingWorkspace(id: string) {
   } finally {
     savingWorkspaces.delete(id);
   }
+}
+
+export function savePendingWorkspace(id: string): Promise<void> {
+  const pending = pendingSaves.get(id);
+
+  if (pending) return pending;
+
+  const request = Promise.resolve()
+    .then(() => executeWorkspaceSave(id))
+    .finally(() => {
+      pendingSaves.delete(id);
+    });
+
+  pendingSaves.set(id, request);
+
+  return request;
 }
 
 export function hasUnsavedChanges() {
@@ -239,4 +256,14 @@ export function startCanvasAutosave() {
 
     timers.clear();
   };
+}
+
+let unloadWarningDisabled = false;
+
+export function setUnloadWarningDisabled(disabled: boolean) {
+  unloadWarningDisabled = disabled;
+}
+
+export function shouldWarnBeforeUnload() {
+  return !unloadWarningDisabled && hasUnsavedChanges();
 }

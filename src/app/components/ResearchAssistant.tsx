@@ -18,6 +18,7 @@ import {
 } from "@/src/store/researchChatStore";
 
 import { streamResearchChat } from "@/src/lib/ai/streamResearchChat";
+import ConfirmDialog from "@/src/components/ui/ConfirmDialog";
 
 interface ResearchAssistantProps {
   workspaceId: string;
@@ -62,6 +63,8 @@ export default function ResearchAssistant({
   const scrollRef = useRef<HTMLDivElement>(null);
 
   const inputRef = useRef<HTMLTextAreaElement>(null);
+
+  const [showClearDialog, setShowClearDialog] = useState(false);
 
   useEffect(() => {
     return () => {
@@ -143,19 +146,13 @@ export default function ResearchAssistant({
   const handleNewConversation = () => {
     if (abortRef.current) return;
 
-    if (
-      messages.length > 0 &&
-      !window.confirm(
-        "Start a new conversation? The current conversation will be cleared."
-      )
-    ) {
+    if (messages.length > 0) {
+      setShowClearDialog(true);
       return;
     }
 
-    clearConversation(workspaceId);
     setInput("");
     setError(null);
-
     inputRef.current?.focus();
   };
 
@@ -365,6 +362,18 @@ export default function ResearchAssistant({
           AI can make mistakes. Verify research findings.
         </p>
       </footer>
+      <ConfirmDialog
+        open={showClearDialog}
+        title="Start a new conversation?"
+        description="Your current conversation will be cleared. This action cannot be undone."
+        confirmLabel="New conversation"
+        onClose={() => setShowClearDialog(false)}
+        onConfirm={() => {
+          clearConversation(workspaceId);
+          setInput("");
+          setError(null);
+        }}
+      />
     </section>
   );
 }
