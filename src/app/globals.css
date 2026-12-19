@@ -546,7 +546,11 @@
 }
 
 .research-markdown {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
   overflow-wrap: anywhere;
+  word-break: break-word;
 }
 
 .research-markdown p {
@@ -612,9 +616,14 @@
 }
 
 .research-markdown pre {
+  width: 100%;
+  max-width: 100%;
   margin: 12px 0;
   padding: 12px;
   overflow-x: auto;
+  white-space: pre;
+  overflow-wrap: normal;
+  word-break: normal;
   border: 1px solid var(--border);
   border-radius: 8px;
   background: var(--muted);
@@ -641,6 +650,7 @@
 .research-markdown table {
   display: block;
   width: 100%;
+  max-width: 100%;
   margin: 12px 0;
   overflow-x: auto;
   border-collapse: collapse;

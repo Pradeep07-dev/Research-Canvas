@@ -150,6 +150,8 @@ export default function ResearchAssistant({
     addMessage(workspaceId, assistantMessage);
 
     setInput("");
+    setSelectedContextIds([]);
+    setIncludeConnected(false);
     setError(null);
     setIsStreaming(true);
 
@@ -265,7 +267,7 @@ export default function ResearchAssistant({
 
       <div
         ref={scrollRef}
-        className="min-h-0 flex-1 overflow-y-auto overscroll-contain scrollbar-thin px-4 py-5"
+        className="min-h-0 min-w-0 w-full flex-1 overflow-x-hidden overflow-y-auto overscroll-contain scrollbar-thin px-4 py-5"
       >
         {messages.length === 0 ? (
           <div className="flex min-h-full flex-col justify-center">

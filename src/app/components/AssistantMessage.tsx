@@ -46,7 +46,7 @@ export default function AssistantMessage({
   };
 
   return (
-    <div className="min-w-0">
+    <div className="w-full min-w-0 max-w-full">
       <div className="mb-2 flex items-center gap-2">
         <Sparkles size={15} className="text-primary" />
 
@@ -55,7 +55,7 @@ export default function AssistantMessage({
 
       {content ? (
         <>
-          <div className="research-markdown min-w-0 text-[13px] leading-[1.8] text-foreground">
+          <div className="research-markdown w-full min-w-0 max-w-full text-[13px] leading-[1.8] text-foreground">
             <ReactMarkdown
               remarkPlugins={[remarkGfm]}
               skipHtml
