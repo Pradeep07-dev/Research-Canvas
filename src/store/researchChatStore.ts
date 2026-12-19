@@ -5,6 +5,7 @@ export interface ResearchMessage {
   role: "user" | "assistant";
   content: string;
   createdAt: string;
+  contextTitles?: string[];
 }
 
 interface ResearchChatState {

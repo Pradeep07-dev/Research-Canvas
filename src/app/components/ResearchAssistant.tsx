@@ -10,6 +10,7 @@ import {
   Loader2,
   MessageSquarePlus,
   AlertCircle,
+  Paperclip,
 } from "lucide-react";
 
 import {
@@ -17,8 +18,14 @@ import {
   type ResearchMessage,
 } from "@/src/store/researchChatStore";
 
+import { useCanvasStore } from "@/src/store/canvasStore";
 import { streamResearchChat } from "@/src/lib/ai/streamResearchChat";
+import { createStreamTextBuffer } from "@/src/lib/ai/streamTextBuffer";
+import { buildResearchContext } from "@/src/lib/ai/researchContext";
+import { getNodeTitle } from "@/src/lib/researchNodes";
+
 import ConfirmDialog from "@/src/components/ui/ConfirmDialog";
+import ResearchContextPicker from "./ResearchContextPicker";
 
 interface ResearchAssistantProps {
   workspaceId: string;
@@ -29,9 +36,9 @@ interface ResearchAssistantProps {
 const EMPTY_MESSAGES: ResearchMessage[] = [];
 
 const suggestions = [
-  "Help me understand a research topic",
-  "How can I identify research gaps?",
-  "Help me compare research methodologies",
+  "Summarize my selected research",
+  "Identify potential research gaps",
+  "Explain the key concepts",
 ];
 
 export default function ResearchAssistant({
@@ -55,16 +62,15 @@ export default function ResearchAssistant({
 
   const [input, setInput] = useState("");
   const [isStreaming, setIsStreaming] = useState(false);
-
   const [error, setError] = useState<string | null>(null);
 
-  const abortRef = useRef<AbortController | null>(null);
-
-  const scrollRef = useRef<HTMLDivElement>(null);
-
-  const inputRef = useRef<HTMLTextAreaElement>(null);
-
   const [showClearDialog, setShowClearDialog] = useState(false);
+
+  const [selectedContextIds, setSelectedContextIds] = useState<string[]>([]);
+
+  const abortRef = useRef<AbortController | null>(null);
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => {
     return () => {
@@ -85,6 +91,18 @@ export default function ResearchAssistant({
 
     if (!content || abortRef.current) return;
 
+    const canvas = useCanvasStore
+      .getState()
+      .canvases.find((canvas) => canvas.id === workspaceId);
+
+    const nodes = canvas?.nodes ?? [];
+
+    const context = buildResearchContext(nodes, selectedContextIds);
+
+    const contextTitles = nodes
+      .filter((node) => selectedContextIds.includes(node.id))
+      .map(getNodeTitle);
+
     const controller = new AbortController();
 
     abortRef.current = controller;
@@ -94,6 +112,7 @@ export default function ResearchAssistant({
       role: "user",
       content,
       createdAt: new Date().toISOString(),
+      contextTitles,
     };
 
     const assistantMessage: ResearchMessage = {
@@ -106,6 +125,23 @@ export default function ResearchAssistant({
     const previousMessages =
       useResearchChatStore.getState().conversations[workspaceId] ?? [];
 
+    const textBuffer = createStreamTextBuffer({
+      interval: 25,
+      charactersPerTick: 3,
+
+      onChunk: (chunk) => {
+        if (controller.signal.aborted) return;
+
+        appendMessageContent(workspaceId, assistantMessage.id, chunk);
+      },
+    });
+
+    const handleAbort = () => {
+      textBuffer.stop();
+    };
+
+    controller.signal.addEventListener("abort", handleAbort, { once: true });
+
     addMessage(workspaceId, userMessage);
     addMessage(workspaceId, assistantMessage);
 
@@ -117,21 +153,32 @@ export default function ResearchAssistant({
       await streamResearchChat({
         messages: [...previousMessages, userMessage],
 
+        context,
         signal: controller.signal,
 
         onChunk: (chunk) => {
           if (controller.signal.aborted) return;
 
-          appendMessageContent(workspaceId, assistantMessage.id, chunk);
+          textBuffer.push(chunk);
         },
       });
+
+      await textBuffer.drain();
     } catch (error) {
       if (!controller.signal.aborted) {
-        console.error("Research assistant error:", error);
+        await textBuffer.drain();
 
-        setError("Unable to complete the response. Please try again.");
+        if (!controller.signal.aborted) {
+          console.error("Research assistant error:", error);
+
+          setError("Unable to complete the response. Please try again.");
+        }
       }
     } finally {
+      textBuffer.stop();
+
+      controller.signal.removeEventListener("abort", handleAbort);
+
       if (abortRef.current === controller) {
         abortRef.current = null;
         setIsStreaming(false);
@@ -153,6 +200,7 @@ export default function ResearchAssistant({
 
     setInput("");
     setError(null);
+    setSelectedContextIds([]);
     inputRef.current?.focus();
   };
 
@@ -182,7 +230,7 @@ export default function ResearchAssistant({
             aria-label="New conversation"
             disabled={isStreaming}
             onClick={handleNewConversation}
-            className="flex size-8 cursor-pointer items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-40"
+            className="flex size-8 cursor-pointer items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground disabled:cursor-not-allowed disabled:opacity-40"
           >
             <MessageSquarePlus size={17} />
           </button>
@@ -214,8 +262,8 @@ export default function ResearchAssistant({
             </h3>
 
             <p className="mt-2 text-[13px] leading-relaxed text-muted-foreground">
-              Ask questions, explore concepts and discover new research
-              directions.
+              Attach research nodes to ask questions about your papers, notes
+              and insights.
             </p>
 
             <div className="mt-6 space-y-2">
@@ -227,7 +275,10 @@ export default function ResearchAssistant({
                 <button
                   key={suggestion}
                   type="button"
-                  onClick={() => void sendMessage(suggestion)}
+                  onClick={() => {
+                    setInput(suggestion);
+                    inputRef.current?.focus();
+                  }}
                   className="w-full cursor-pointer rounded-lg border border-border px-3 py-3 text-left text-xs leading-relaxed text-foreground transition-colors hover:border-primary/30 hover:bg-primary/5"
                 >
                   {suggestion}
@@ -243,8 +294,25 @@ export default function ResearchAssistant({
               if (message.role === "user") {
                 return (
                   <div key={message.id} className="flex justify-end">
-                    <div className="max-w-[90%] whitespace-pre-wrap break-words rounded-2xl rounded-br-md bg-primary/10 px-3.5 py-3 text-[13px] leading-relaxed text-foreground">
-                      {message.content}
+                    <div className="min-w-0 max-w-[90%] rounded-2xl rounded-br-md bg-primary/10 px-3.5 py-3">
+                      {Boolean(message.contextTitles?.length) && (
+                        <div className="mb-2 space-y-1 border-b border-primary/10 pb-2">
+                          {message.contextTitles?.map((title, index) => (
+                            <div
+                              key={`${title}-${index}`}
+                              className="flex items-center gap-1.5 text-[10px] text-primary"
+                            >
+                              <Paperclip size={11} className="shrink-0" />
+
+                              <span className="truncate">{title}</span>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+
+                      <p className="whitespace-pre-wrap break-words text-[13px] leading-relaxed text-foreground">
+                        {message.content}
+                      </p>
                     </div>
                   </div>
                 );
@@ -300,11 +368,17 @@ export default function ResearchAssistant({
         <form
           onSubmit={(event) => {
             event.preventDefault();
-
             void sendMessage(input);
           }}
           className="rounded-xl border border-border bg-background p-2.5 transition-colors focus-within:border-primary/40"
         >
+          <ResearchContextPicker
+            workspaceId={workspaceId}
+            selectedIds={selectedContextIds}
+            onChange={setSelectedContextIds}
+            disabled={isStreaming}
+          />
+
           <textarea
             ref={inputRef}
             value={input}
@@ -313,7 +387,7 @@ export default function ResearchAssistant({
             aria-label="Research question"
             rows={3}
             maxLength={8000}
-            className="w-full resize-none bg-transparent px-1 py-1 text-[13px] leading-relaxed text-foreground outline-none placeholder:text-muted-foreground"
+            className="mt-1.5 w-full resize-none bg-transparent px-1 py-1 text-[13px] leading-relaxed text-foreground outline-none placeholder:text-muted-foreground"
             onKeyDown={(event) => {
               if (
                 event.key === "Enter" &&
@@ -362,6 +436,7 @@ export default function ResearchAssistant({
           AI can make mistakes. Verify research findings.
         </p>
       </footer>
+
       <ConfirmDialog
         open={showClearDialog}
         title="Start a new conversation?"
@@ -372,6 +447,7 @@ export default function ResearchAssistant({
           clearConversation(workspaceId);
           setInput("");
           setError(null);
+          setSelectedContextIds([]);
         }}
       />
     </section>
