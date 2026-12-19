@@ -544,3 +544,131 @@
 .react-flow__edge:hover .react-flow__edge-path {
   stroke-width: 2.5 !important;
 }
+
+.research-markdown {
+  overflow-wrap: anywhere;
+}
+
+.research-markdown p {
+  margin-bottom: 10px;
+}
+
+.research-markdown h1,
+.research-markdown h2,
+.research-markdown h3,
+.research-markdown h4 {
+  margin-top: 18px;
+  margin-bottom: 8px;
+  font-weight: 600;
+  line-height: 1.5;
+}
+
+.research-markdown h1 {
+  font-size: 17px;
+}
+
+.research-markdown h2 {
+  font-size: 15px;
+}
+
+.research-markdown h3,
+.research-markdown h4 {
+  font-size: 14px;
+}
+
+.research-markdown ul,
+.research-markdown ol {
+  margin: 8px 0 12px;
+  padding-left: 20px;
+}
+
+.research-markdown ul {
+  list-style-type: disc;
+}
+
+.research-markdown ol {
+  list-style-type: decimal;
+}
+
+.research-markdown li {
+  margin-bottom: 4px;
+}
+
+.research-markdown strong {
+  font-weight: 600;
+}
+
+.research-markdown a {
+  color: var(--primary);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.research-markdown blockquote {
+  margin: 12px 0;
+  padding: 4px 12px;
+  border-left: 3px solid var(--primary);
+  color: var(--muted-foreground);
+}
+
+.research-markdown pre {
+  margin: 12px 0;
+  padding: 12px;
+  overflow-x: auto;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--muted);
+  font-size: 11px;
+  line-height: 1.7;
+}
+
+.research-markdown code {
+  font-family: monospace;
+  font-size: 0.9em;
+}
+
+.research-markdown :not(pre) > code {
+  padding: 2px 5px;
+  border-radius: 4px;
+  background: var(--muted);
+}
+
+.research-markdown pre code {
+  padding: 0;
+  background: transparent;
+}
+
+.research-markdown table {
+  display: block;
+  width: 100%;
+  margin: 12px 0;
+  overflow-x: auto;
+  border-collapse: collapse;
+  font-size: 11px;
+}
+
+.research-markdown th,
+.research-markdown td {
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  text-align: left;
+}
+
+.research-markdown th {
+  background: var(--muted);
+  font-weight: 600;
+}
+
+.research-markdown hr {
+  margin: 16px 0;
+  border: 0;
+  border-top: 1px solid var(--border);
+}
+
+.research-markdown > :first-child {
+  margin-top: 0;
+}
+
+.research-markdown > :last-child {
+  margin-bottom: 0;
+}

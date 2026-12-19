@@ -7,7 +7,6 @@ import {
   X,
   ArrowUp,
   Square,
-  Loader2,
   MessageSquarePlus,
   AlertCircle,
   Paperclip,
@@ -28,6 +27,7 @@ import { getNodeTitle } from "@/src/lib/researchNodes";
 import ConfirmDialog from "@/src/components/ui/ConfirmDialog";
 import ResearchContextPicker from "./ResearchContextPicker";
 import ConnectedContextToggle from "./ConnectedContextToggle";
+import AssistantMessage from "./AssistantMessage";
 
 interface ResearchAssistantProps {
   workspaceId: string;
@@ -369,30 +369,11 @@ export default function ResearchAssistant({
               }
 
               return (
-                <div key={message.id} className="min-w-0">
-                  <div className="mb-2 flex items-center gap-2">
-                    <Sparkles size={15} className="text-primary" />
-
-                    <span className="text-xs font-semibold text-foreground">
-                      Assistant
-                    </span>
-                  </div>
-
-                  {message.content ? (
-                    <div className="whitespace-pre-wrap break-words text-[13px] leading-[1.8] text-foreground">
-                      {message.content}
-
-                      {isStreaming && isLastMessage && (
-                        <span className="ml-1 inline-block h-3.5 w-1.5 animate-pulse rounded-sm bg-primary align-middle" />
-                      )}
-                    </div>
-                  ) : (
-                    <div className="flex items-center gap-2 py-2 text-xs text-muted-foreground">
-                      <Loader2 size={14} className="animate-spin" />
-                      Thinking...
-                    </div>
-                  )}
-                </div>
+                <AssistantMessage
+                  key={message.id}
+                  content={message.content}
+                  isStreaming={isStreaming && isLastMessage}
+                />
               );
             })}
           </div>
