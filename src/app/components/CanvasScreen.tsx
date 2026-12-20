@@ -17,6 +17,7 @@ import WorkspaceViewSwitcher, {
   type WorkspaceView,
 } from "./WorkspaceViewSwitcher";
 import ResearchTableView from "./ResearchTableView";
+import ResearchListView from "./ResearchListView";
 
 import { useCanvasStore } from "@/src/store/canvasStore";
 
@@ -493,6 +494,10 @@ export default function CanvasScreen() {
 
               {activeView === "table" && (
                 <ResearchTableView key={activeCanvasId} />
+              )}
+
+              {activeView === "list" && (
+                <ResearchListView key={activeCanvasId} />
               )}
 
               <aside
