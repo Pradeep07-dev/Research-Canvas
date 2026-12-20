@@ -13,6 +13,9 @@ import ResearchAssistant from "./ResearchAssistant";
 
 import ConfirmDialog from "@/src/components/ui/ConfirmDialog";
 import InputDialog from "@/src/components/ui/InputDialog";
+import WorkspaceViewSwitcher, {
+  type WorkspaceView,
+} from "./WorkspaceViewSwitcher";
 
 import { useCanvasStore } from "@/src/store/canvasStore";
 
@@ -79,6 +82,8 @@ export default function CanvasScreen() {
 
   const [workspaceToDelete, setWorkspaceToDelete] =
     useState<WorkspaceDialogData | null>(null);
+
+  const [activeView, setActiveView] = useState<WorkspaceView>("canvas");
 
   const canvasContainerRef = useRef<HTMLDivElement>(null);
 
@@ -408,6 +413,10 @@ export default function CanvasScreen() {
             </div>
           </div>
         </div>
+
+        {hasWorkspace && (
+          <WorkspaceViewSwitcher value={activeView} onChange={setActiveView} />
+        )}
 
         <div className="flex shrink-0 items-center gap-2 sm:gap-3">
           <button
