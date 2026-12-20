@@ -16,6 +16,7 @@ import InputDialog from "@/src/components/ui/InputDialog";
 import WorkspaceViewSwitcher, {
   type WorkspaceView,
 } from "./WorkspaceViewSwitcher";
+import ResearchTableView from "./ResearchTableView";
 
 import { useCanvasStore } from "@/src/store/canvasStore";
 
@@ -415,7 +416,13 @@ export default function CanvasScreen() {
         </div>
 
         {hasWorkspace && (
-          <WorkspaceViewSwitcher value={activeView} onChange={setActiveView} />
+          <WorkspaceViewSwitcher
+            value={activeView}
+            onChange={(view) => {
+              setRightPanel(false);
+              setActiveView(view);
+            }}
+          />
         )}
 
         <div className="flex shrink-0 items-center gap-2 sm:gap-3">
@@ -463,20 +470,30 @@ export default function CanvasScreen() {
             <EmptyWorkspace onCreate={() => setShowNewCanvasModal(true)} />
           ) : (
             <>
-              <CanvasFlow
-                onFlowReady={setFlowInstance}
-                onZoomChange={setZoom}
-                interactionMode={interactionMode}
-              />
+              <div
+                className={
+                  activeView === "canvas" ? "absolute inset-0" : "hidden"
+                }
+              >
+                <CanvasFlow
+                  onFlowReady={setFlowInstance}
+                  onZoomChange={setZoom}
+                  interactionMode={interactionMode}
+                />
 
-              <CanvasToolbar
-                onZoomIn={handleZoomIn}
-                onZoomOut={handleZoomOut}
-                onFitView={handleFitView}
-                zoom={zoom}
-                interactionMode={interactionMode}
-                onInteractionModeChange={setInteractionMode}
-              />
+                <CanvasToolbar
+                  onZoomIn={handleZoomIn}
+                  onZoomOut={handleZoomOut}
+                  onFitView={handleFitView}
+                  zoom={zoom}
+                  interactionMode={interactionMode}
+                  onInteractionModeChange={setInteractionMode}
+                />
+              </div>
+
+              {activeView === "table" && (
+                <ResearchTableView key={activeCanvasId} />
+              )}
 
               <aside
                 aria-label="Research details"
