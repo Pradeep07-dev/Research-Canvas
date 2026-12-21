@@ -36,9 +36,9 @@ export function toCanvasSession(workspace: WorkspaceWithGraph): CanvasSession {
     id: workspace.id,
     title: workspace.title,
 
-    createdAt: new Date(workspace.createdAt).toLocaleDateString(),
+    createdAt: new Date(workspace.createdAt).toISOString(),
 
-    lastAccessed: new Date(workspace.updatedAt).toLocaleDateString(),
+    lastAccessed: new Date(workspace.updatedAt).toISOString(),
 
     nodes,
 

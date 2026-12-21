@@ -344,7 +344,7 @@ export const useCanvasStore = create<CanvasState>()(
             canvas.id === id
               ? {
                   ...canvas,
-                  lastAccessed: new Date(result.updatedAt).toLocaleDateString(),
+                  lastAccessed: new Date(result.updatedAt).toISOString(),
                 }
               : canvas
           ),
@@ -431,9 +431,7 @@ export const useCanvasStore = create<CanvasState>()(
 
                   title: workspace.title,
 
-                  lastAccessed: new Date(
-                    workspace.updatedAt
-                  ).toLocaleDateString(),
+                  lastAccessed: new Date(workspace.updatedAt).toISOString(),
                 }
               : canvas
           ),

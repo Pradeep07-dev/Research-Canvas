@@ -5,7 +5,6 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
   Network,
-  Sparkles,
   BookOpen,
   PanelLeftClose,
   PanelLeftOpen,
@@ -25,13 +24,8 @@ const navItems = [
     icon: Network,
   },
   {
-    label: "AI Workspace",
-    href: "/ai-workspace",
-    icon: Sparkles,
-  },
-  {
-    label: "Research Sessions",
-    href: "/research-sessions",
+    label: "Workspaces",
+    href: "/workspaces",
     icon: Layers,
   },
 ];
