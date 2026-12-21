@@ -7,6 +7,7 @@ import { getNodeTitle } from "@/src/lib/researchNodes";
 export const MAX_CONTEXT_NODES = 8;
 
 const MAX_NODE_CONTENT_LENGTH = 4000;
+const MAX_PDF_EXCERPT_LENGTH = 2500;
 
 interface ResearchContextOptions {
   nodes: ResearchFlowNode[];
@@ -24,16 +25,37 @@ export function buildNodeContext(node: ResearchFlowNode): string {
 
       if (!paper) return "";
 
+      const hasFullText = Boolean(paper.fullText?.trim());
+      const hasAbstract = Boolean(paper.abstract.trim());
+
+      const evidenceType = hasFullText
+        ? "Extracted PDF excerpt"
+        : hasAbstract
+        ? "Abstract only"
+        : "Metadata only";
+
       return [
         "Type: Research paper",
         `Node ID: ${node.id}`,
         `Title: ${paper.title}`,
-        `Authors: ${paper.authors.join(", ")}`,
-        `Year: ${paper.year}`,
-        `Venue: ${paper.venue}`,
-        `Abstract: ${paper.abstract}`,
-        `Summary: ${paper.aiSummary}`,
+        `Authors: ${paper.authors.join(", ") || "Unknown"}`,
+        `Year: ${paper.year || "Unknown"}`,
+        `Venue: ${paper.venue || "Unknown"}`,
+        `Source: ${paper.source ?? "Unknown"}`,
+        `Source URL: ${paper.sourceUrl || "Not available"}`,
+        `Available evidence: ${evidenceType}`,
         `Tags: ${paper.tags.join(", ")}`,
+        ...(hasFullText
+          ? [
+              `PDF excerpt: ${paper.fullText!.slice(
+                0,
+                MAX_PDF_EXCERPT_LENGTH
+              )}`,
+              "Note: This excerpt may not represent the complete paper.",
+            ]
+          : []),
+        `Abstract: ${paper.abstract || "Not available"}`,
+        `Summary: ${paper.aiSummary || "Not available"}`,
       ].join("\n");
     }
 
@@ -164,9 +186,7 @@ export function buildResearchContext({
   const sections: string[] = [];
 
   if (selectedNodes.length) {
-    sections.push(
-      `MANUALLY SELECTED RESEARCH:\n\n${formatNodes(selectedNodes)}`
-    );
+    sections.push(`SELECTED RESEARCH:\n\n${formatNodes(selectedNodes)}`);
   }
 
   if (connectedNodes.length) {

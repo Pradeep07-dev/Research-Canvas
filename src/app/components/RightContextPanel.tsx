@@ -221,6 +221,34 @@ function PaperPanelContent({
           </p>
         </div>
 
+        {paper.fullText && (
+          <div className="space-y-2">
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+              Document
+            </p>
+
+            <div className="rounded-lg border border-border bg-muted/30 p-3">
+              <p className="break-all text-xs font-medium">
+                {paper.fileName || "Research document"}
+              </p>
+
+              <p className="mt-1 text-[11px] text-muted-foreground">
+                {paper.pageCount} pages · Extracted text
+              </p>
+
+              <details className="mt-3">
+                <summary className="cursor-pointer text-xs font-medium text-primary">
+                  Read extracted text
+                </summary>
+
+                <div className="mt-3 max-h-80 overflow-y-auto whitespace-pre-wrap break-words text-xs leading-relaxed text-muted-foreground">
+                  {paper.fullText}
+                </div>
+              </details>
+            </div>
+          </div>
+        )}
+
         <div>
           <p className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider mb-1.5">
             Tags

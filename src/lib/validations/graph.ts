@@ -12,6 +12,12 @@ const paperSchema = z.object({
   tags: z.array(z.string()),
   citations: z.number().int().nonnegative(),
   aiSummary: z.string(),
+  source: z.enum(["openalex", "pdf", "manual"]).optional(),
+  sourceUrl: z.string().max(2048).optional(),
+  fullText: z.string().max(60000).optional(),
+  fileName: z.string().max(255).optional(),
+  pageCount: z.number().int().positive().optional(),
+  textTruncated: z.boolean().optional(),
 
   status: z.enum([
     "unread",

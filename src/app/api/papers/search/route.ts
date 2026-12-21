@@ -110,6 +110,8 @@ export async function GET(request: Request) {
       citations: work.cited_by_count ?? 0,
       aiSummary: "",
       status: "unread",
+      source: "openalex",
+      sourceUrl: work.id,
     }));
 
     return NextResponse.json({ papers });

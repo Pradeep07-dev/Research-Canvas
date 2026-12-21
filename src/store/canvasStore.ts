@@ -36,6 +36,12 @@ export interface PaperData {
   citations: number;
   aiSummary: string;
   status: "unread" | "reviewing" | "annotated" | "connected" | "synthesized";
+  source?: "openalex" | "pdf" | "manual";
+  sourceUrl?: string;
+  fullText?: string;
+  fileName?: string;
+  pageCount?: number;
+  textTruncated?: boolean;
 }
 
 export interface InsightData {
