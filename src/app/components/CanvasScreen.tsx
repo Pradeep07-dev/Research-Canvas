@@ -18,6 +18,7 @@ import WorkspaceViewSwitcher, {
 } from "./WorkspaceViewSwitcher";
 import ResearchTableView from "./ResearchTableView";
 import ResearchListView from "./ResearchListView";
+import PaperDiscoveryDialog from "./PaperDiscoveryDialog";
 
 import { useCanvasStore } from "@/src/store/canvasStore";
 
@@ -86,6 +87,8 @@ export default function CanvasScreen() {
     useState<WorkspaceDialogData | null>(null);
 
   const [activeView, setActiveView] = useState<WorkspaceView>("canvas");
+
+  const [showPaperDiscovery, setShowPaperDiscovery] = useState(false);
 
   const canvasContainerRef = useRef<HTMLDivElement>(null);
 
@@ -448,6 +451,19 @@ export default function CanvasScreen() {
           <button
             type="button"
             disabled={!hasWorkspace}
+            onClick={() => setShowPaperDiscovery(true)}
+            title="Add research papers"
+            aria-label="Add research papers"
+            className="flex h-9 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-border bg-card px-2.5 text-xs font-medium text-foreground transition-colors hover:border-primary/40 hover:text-primary disabled:cursor-not-allowed disabled:opacity-50 sm:px-3"
+          >
+            <Plus size={16} />
+
+            <span className="hidden lg:inline">Add Papers</span>
+          </button>
+
+          <button
+            type="button"
+            disabled={!hasWorkspace}
             aria-expanded={assistantOpen}
             onClick={handleToggleAssistant}
             className={`flex h-9 cursor-pointer items-center gap-2 rounded-lg px-3 text-xs font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50 sm:px-4 sm:text-[13px] ${
@@ -573,6 +589,27 @@ export default function CanvasScreen() {
         onClose={() => setWorkspaceToRename(null)}
         onConfirm={handleRenameCanvas}
       />
+
+      {showPaperDiscovery && activeCanvas && (
+        <PaperDiscoveryDialog
+          key={activeCanvas.id}
+          workspaceId={activeCanvas.id}
+          onClose={() => setShowPaperDiscovery(false)}
+          onImported={() => {
+            setActiveView("canvas");
+
+            requestAnimationFrame(() => {
+              requestAnimationFrame(() => {
+                flowInstance?.fitView({
+                  padding: 0.15,
+                  duration: 400,
+                  maxZoom: 1,
+                });
+              });
+            });
+          }}
+        />
+      )}
 
       <ConfirmDialog
         open={workspaceToDelete !== null}
