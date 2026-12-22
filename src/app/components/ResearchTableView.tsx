@@ -1,290 +1,539 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
+
 import {
-  Search,
-  FileText,
-  Lightbulb,
-  HelpCircle,
-  StickyNote,
-  Layers,
-  Trash2,
-  ChevronDown,
   Table2,
+  FileText,
+  Sparkles,
+  Search,
+  Loader2,
+  AlertCircle,
+  Lightbulb,
+  Square,
+  Check,
+  Info,
 } from "lucide-react";
+
 import toast from "react-hot-toast";
 
 import {
   useCanvasStore,
-  type NodeType,
+  type PaperData,
   type ResearchFlowNode,
 } from "@/src/store/canvasStore";
 
 import {
-  getNodeTitle,
-  getNodeSubtitle,
-  getNodeSearchText,
-} from "@/src/lib/researchNodes";
+  comparePapers,
+  comparisonFields,
+  getEvidenceLabel,
+  MAX_COMPARISON_PAPERS,
+  type PaperComparison,
+} from "@/src/lib/ai/comparePapers";
 
-import { getNodeColors } from "@/src/lib/nodeColors";
-import ConfirmDialog from "@/src/components/ui/ConfirmDialog";
-
-const nodeIcons = {
-  paper: FileText,
-  insight: Lightbulb,
-  question: HelpCircle,
-  note: StickyNote,
-  cluster: Layers,
-};
-
-const nodeLabels = {
-  paper: "Paper",
-  insight: "Insight",
-  question: "Question",
-  note: "Note",
-  cluster: "Cluster",
-};
-
-const filters: {
-  value: "all" | NodeType;
-  label: string;
-}[] = [
-  { value: "all", label: "All types" },
-  { value: "paper", label: "Papers" },
-  { value: "insight", label: "Insights" },
-  { value: "question", label: "Questions" },
-  { value: "note", label: "Notes" },
-  { value: "cluster", label: "Clusters" },
-];
+interface ComparisonResult {
+  papers: PaperData[];
+  nodeIds: string[];
+  analysis: PaperComparison;
+}
 
 export default function ResearchTableView() {
   const nodes = useCanvasStore((state) => state.nodes);
-  const edges = useCanvasStore((state) => state.edges);
 
-  const selectNode = useCanvasStore((state) => state.selectNode);
+  const activeCanvasId = useCanvasStore((state) => state.activeCanvasId);
 
-  const removeNode = useCanvasStore((state) => state.removeNode);
-
-  const selectedNodeId = useCanvasStore((state) => state.selectedNodeId);
+  const abortRef = useRef<AbortController | null>(null);
 
   const [query, setQuery] = useState("");
 
-  const [typeFilter, setTypeFilter] = useState<"all" | NodeType>("all");
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
 
-  const [nodeToDelete, setNodeToDelete] = useState<ResearchFlowNode | null>(
-    null
+  const [result, setResult] = useState<ComparisonResult | null>(null);
+
+  const [loading, setLoading] = useState(false);
+
+  const [error, setError] = useState<string | null>(null);
+
+  const [insightSaved, setInsightSaved] = useState(false);
+
+  const paperNodes = nodes.filter(
+    (
+      node
+    ): node is ResearchFlowNode & {
+      data: { paper: PaperData };
+    } => node.data.type === "paper" && Boolean(node.data.paper)
   );
 
-  const filteredNodes = nodes.filter((node) => {
-    const matchesType = typeFilter === "all" || node.data.type === typeFilter;
+  const selectedNodes = paperNodes.filter((node) =>
+    selectedIds.includes(node.id)
+  );
 
-    const matchesSearch = getNodeSearchText(node)
+  const selectedPapers = selectedNodes.map((node) => node.data.paper);
+
+  const filteredNodes = paperNodes.filter(({ data: { paper } }) =>
+    [paper.title, ...paper.authors, ...paper.tags, paper.year]
+      .join(" ")
       .toLowerCase()
-      .includes(query.trim().toLowerCase());
+      .includes(query.trim().toLowerCase())
+  );
 
-    return matchesType && matchesSearch;
-  });
+  const hasChangedSelection =
+    result !== null &&
+    (result.nodeIds.length !== selectedNodes.length ||
+      result.nodeIds.some(
+        (id) => !selectedNodes.some((node) => node.id === id)
+      ));
 
-  const handleDelete = () => {
-    if (!nodeToDelete) return;
+  useEffect(() => {
+    return () => {
+      abortRef.current?.abort();
+    };
+  }, []);
 
-    removeNode(nodeToDelete.id);
-    toast.success("Research item deleted");
+  const togglePaper = (id: string) => {
+    if (loading) return;
+
+    if (selectedIds.includes(id)) {
+      setSelectedIds((previous) => previous.filter((item) => item !== id));
+
+      return;
+    }
+
+    if (selectedNodes.length >= MAX_COMPARISON_PAPERS) {
+      toast.error("You can compare up to 4 papers.");
+
+      return;
+    }
+
+    setSelectedIds((previous) => [...previous, id]);
+  };
+
+  const handleAnalyze = async () => {
+    if (selectedPapers.length < 2 || abortRef.current) {
+      return;
+    }
+
+    if (
+      new Set(selectedPapers.map((paper) => paper.id)).size !==
+      selectedPapers.length
+    ) {
+      toast.error("Please select different research papers.");
+
+      return;
+    }
+
+    const controller = new AbortController();
+
+    abortRef.current = controller;
+
+    setLoading(true);
+    setError(null);
+    setResult(null);
+    setInsightSaved(false);
+
+    try {
+      const analysis = await comparePapers(selectedPapers, controller.signal);
+
+      if (controller.signal.aborted) return;
+
+      setResult({
+        papers: selectedPapers,
+        nodeIds: selectedNodes.map((node) => node.id),
+        analysis,
+      });
+    } catch (error) {
+      if (controller.signal.aborted) return;
+
+      setError(
+        error instanceof Error ? error.message : "Unable to compare papers."
+      );
+    } finally {
+      if (abortRef.current === controller) {
+        abortRef.current = null;
+
+        if (!controller.signal.aborted) {
+          setLoading(false);
+        }
+      }
+    }
+  };
+
+  const handleStop = () => {
+    abortRef.current?.abort();
+    abortRef.current = null;
+    setLoading(false);
+  };
+
+  const handleSaveInsight = () => {
+    if (!result || insightSaved) return;
+
+    const state = useCanvasStore.getState();
+
+    if (state.activeCanvasId !== activeCanvasId) {
+      toast.error("The active workspace has changed.");
+
+      return;
+    }
+
+    if (state.nodes.length >= 500) {
+      toast.error("This workspace supports up to 500 nodes.");
+
+      return;
+    }
+
+    const sourceIds = result.nodeIds.filter((id) =>
+      state.nodes.some((node) => node.id === id && node.data.type === "paper")
+    );
+
+    if (sourceIds.length !== result.nodeIds.length) {
+      toast.error(
+        "Some source papers have been removed. Analyze the papers again."
+      );
+
+      return;
+    }
+
+    const id = crypto.randomUUID();
+
+    const startX =
+      state.nodes.length > 0
+        ? Math.max(
+            ...state.nodes.map(
+              (node) => node.position.x + (node.measured?.width ?? 300)
+            )
+          ) + 100
+        : 100;
+
+    const insightNode: ResearchFlowNode = {
+      id,
+      type: "researchNode",
+      position: {
+        x: startX,
+        y: 100,
+      },
+      data: {
+        type: "insight",
+        insight: {
+          id,
+          content: result.analysis.synthesis,
+          sourceIds,
+          type: "synthesis",
+          confidence: 0,
+        },
+      },
+    };
+
+    state.addNode(insightNode);
+
+    setInsightSaved(true);
+
+    toast.success("Research synthesis added to canvas");
   };
 
   return (
     <section className="flex h-full min-h-0 min-w-0 flex-col bg-background">
-      <div className="flex shrink-0 flex-wrap items-center gap-3 border-b border-border bg-card px-4 py-4 sm:px-6">
-        <div className="relative min-w-0 flex-1 sm:max-w-[320px]">
-          <Search
-            size={15}
-            className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground"
-          />
-
-          <input
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-            placeholder="Search research items..."
-            aria-label="Search research items"
-            className="w-full rounded-lg border border-border bg-background py-2.5 pl-9 pr-3 text-xs outline-none focus:border-primary/40"
-          />
-        </div>
-
-        <div className="relative">
-          <select
-            value={typeFilter}
-            onChange={(event) =>
-              setTypeFilter(event.target.value as "all" | NodeType)
-            }
-            aria-label="Filter research items by type"
-            className="cursor-pointer appearance-none rounded-lg border border-border bg-card py-2.5 pl-3 pr-8 text-xs text-foreground outline-none focus:border-primary/40"
-          >
-            {filters.map((filter) => (
-              <option key={filter.value} value={filter.value}>
-                {filter.label}
-              </option>
-            ))}
-          </select>
-
-          <ChevronDown
-            size={13}
-            className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground"
-          />
-        </div>
-
-        <span className="ml-auto hidden text-xs text-muted-foreground md:block">
-          {nodes.length} research items
-        </span>
-      </div>
-
-      <div className="min-h-0 min-w-0 flex-1 overflow-auto">
-        {filteredNodes.length === 0 ? (
-          <div className="flex min-h-full flex-col items-center justify-center px-6 py-12 text-center">
-            <div className="mb-4 flex size-12 items-center justify-center rounded-xl bg-muted text-muted-foreground">
-              <Table2 size={23} />
+      <header className="shrink-0 border-b border-border bg-card px-4 py-4 sm:px-6">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-start gap-3">
+            <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
+              <Table2 size={20} />
             </div>
 
-            <h3 className="text-sm font-semibold">
-              {nodes.length
-                ? "No matching research items"
-                : "No research items yet"}
-            </h3>
+            <div>
+              <h2 className="text-sm font-semibold">Paper comparison</h2>
 
-            <p className="mt-2 max-w-[260px] text-xs leading-relaxed text-muted-foreground">
-              {nodes.length
-                ? "Try a different search or change the selected filter."
-                : "Add research nodes from the canvas to see them here."}
-            </p>
+              <p className="mt-1 text-xs text-muted-foreground">
+                Extract and compare findings across your research papers.
+              </p>
+            </div>
+          </div>
 
-            {nodes.length > 0 && (
-              <button
-                type="button"
-                onClick={() => {
-                  setQuery("");
-                  setTypeFilter("all");
-                }}
-                className="mt-4 cursor-pointer text-xs font-medium text-primary hover:underline"
-              >
-                Clear filters
-              </button>
+          {loading ? (
+            <button
+              type="button"
+              onClick={handleStop}
+              className="flex cursor-pointer items-center gap-2 rounded-lg border border-border bg-card px-4 py-2.5 text-xs font-medium hover:bg-muted"
+            >
+              <Square size={13} />
+              Stop analysis
+            </button>
+          ) : (
+            <button
+              type="button"
+              disabled={selectedPapers.length < 2}
+              onClick={handleAnalyze}
+              className="flex cursor-pointer items-center gap-2 rounded-lg bg-primary px-4 py-2.5 text-xs font-medium text-primary-foreground hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              <Sparkles size={15} />
+
+              {result ? "Analyze again" : "Analyze papers"}
+            </button>
+          )}
+        </div>
+      </header>
+
+      <div className="min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain p-4 scrollbar-thin sm:p-6">
+        <div className="mx-auto max-w-6xl space-y-5">
+          <div className="rounded-xl border border-border bg-card">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-4 py-3">
+              <div>
+                <h3 className="text-xs font-semibold">
+                  Select research papers
+                </h3>
+
+                <p className="mt-1 text-[11px] text-muted-foreground">
+                  {selectedPapers.length} of {MAX_COMPARISON_PAPERS} selected
+                </p>
+              </div>
+
+              <div className="flex min-w-0 items-center gap-2 rounded-lg border border-border bg-background px-3">
+                <Search size={14} className="shrink-0 text-muted-foreground" />
+
+                <input
+                  value={query}
+                  onChange={(event) => setQuery(event.target.value)}
+                  placeholder="Find papers..."
+                  aria-label="Find papers to compare"
+                  className="h-9 w-full min-w-0 bg-transparent text-xs outline-none sm:w-44"
+                />
+              </div>
+            </div>
+
+            {paperNodes.length === 0 ? (
+              <div className="flex min-h-40 flex-col items-center justify-center gap-2 px-4 text-center">
+                <FileText size={25} className="text-muted-foreground" />
+
+                <p className="text-xs font-medium">No research papers yet</p>
+
+                <p className="max-w-xs text-[11px] text-muted-foreground">
+                  Add papers to your workspace using academic search, PDF upload
+                  or manual entry.
+                </p>
+              </div>
+            ) : filteredNodes.length === 0 ? (
+              <div className="p-6 text-center text-xs text-muted-foreground">
+                No matching papers.
+              </div>
+            ) : (
+              <div className="max-h-64 divide-y divide-border overflow-y-auto scrollbar-thin">
+                {filteredNodes.map((node) => {
+                  const paper = node.data.paper;
+
+                  const selected = selectedIds.includes(node.id);
+
+                  return (
+                    <label
+                      key={node.id}
+                      className={`flex cursor-pointer items-start gap-3 px-4 py-3 transition-colors ${
+                        selected ? "bg-primary/5" : "hover:bg-muted/30"
+                      }`}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={selected}
+                        disabled={loading}
+                        onChange={() => togglePaper(node.id)}
+                        className="mt-1 size-4 shrink-0 cursor-pointer accent-primary"
+                      />
+
+                      <FileText
+                        size={17}
+                        className="mt-0.5 shrink-0 text-primary"
+                      />
+
+                      <div className="min-w-0 flex-1">
+                        <p className="break-words text-xs font-medium leading-relaxed">
+                          {paper.title}
+                        </p>
+
+                        <p className="mt-1 text-[11px] text-muted-foreground">
+                          {paper.authors.slice(0, 2).join(", ") ||
+                            "Unknown authors"}
+
+                          {paper.authors.length > 2 && " et al."}
+
+                          {" · "}
+
+                          {paper.year || "Unknown year"}
+                        </p>
+
+                        <span className="mt-2 inline-block rounded-md bg-muted px-2 py-1 text-[10px] text-muted-foreground">
+                          {getEvidenceLabel(paper)}
+                        </span>
+                      </div>
+                    </label>
+                  );
+                })}
+              </div>
             )}
           </div>
-        ) : (
-          <table className="w-full min-w-[560px] table-fixed border-collapse text-left">
-            <thead className="sticky top-0 z-10 border-b border-border bg-background">
-              <tr className="text-[11px] font-medium text-muted-foreground">
-                <th className="w-[52%] px-4 py-3 font-medium sm:px-6">Name</th>
 
-                <th className="w-[22%] px-3 py-3 font-medium">Type</th>
+          {error && (
+            <div
+              role="alert"
+              className="flex items-start gap-2 rounded-lg border border-red-500/20 bg-red-500/5 p-4 text-xs text-red-600"
+            >
+              <AlertCircle size={17} className="shrink-0" />
 
-                <th className="w-[18%] px-3 py-3 font-medium">Connections</th>
+              {error}
+            </div>
+          )}
 
-                <th className="w-[8%] px-3 py-3">
-                  <span className="sr-only">Actions</span>
-                </th>
-              </tr>
-            </thead>
+          {loading ? (
+            <div
+              role="status"
+              className="flex min-h-64 flex-col items-center justify-center rounded-xl border border-border bg-card px-4 text-center"
+            >
+              <Loader2 size={28} className="animate-spin text-primary" />
 
-            <tbody>
-              {filteredNodes.map((node) => {
-                const Icon = nodeIcons[node.data.type];
-                const colors = getNodeColors(node.data);
+              <p className="mt-4 text-sm font-medium">
+                Analyzing research papers...
+              </p>
 
-                const connectionCount = edges.filter(
-                  (edge) => edge.source === node.id || edge.target === node.id
-                ).length;
+              <p className="mt-2 max-w-sm text-xs leading-relaxed text-muted-foreground">
+                Extracting research objectives, methodologies, findings and
+                supporting evidence from the available text.
+              </p>
+            </div>
+          ) : result ? (
+            <>
+              {hasChangedSelection && (
+                <div className="flex items-start gap-2 rounded-lg border border-amber-500/20 bg-amber-500/5 p-3 text-xs text-amber-700">
+                  <Info size={15} className="shrink-0" />
+                  Your selection has changed. Analyze again to update the
+                  comparison.
+                </div>
+              )}
 
-                return (
-                  <tr
-                    key={node.id}
-                    className={`border-b border-border transition-colors ${
-                      selectedNodeId === node.id
-                        ? "bg-primary/5"
-                        : "bg-card hover:bg-muted/40"
-                    }`}
-                  >
-                    <td className="px-4 py-4 sm:px-6">
-                      <button
-                        type="button"
-                        onClick={() => selectNode(node.id)}
-                        className="flex w-full min-w-0 cursor-pointer items-center gap-3 text-left"
-                      >
-                        <div
-                          className="flex size-9 shrink-0 items-center justify-center rounded-lg border"
-                          style={{
-                            backgroundColor: colors.background,
-                            borderColor: colors.border,
-                            color: colors.accent,
-                          }}
-                        >
-                          <Icon size={16} />
-                        </div>
+              <div className="min-w-0 overflow-hidden rounded-xl border border-border bg-card">
+                <div className="flex items-center justify-between gap-3 border-b border-border px-4 py-3">
+                  <h3 className="text-xs font-semibold">Comparison results</h3>
 
-                        <div className="min-w-0 flex-1">
-                          <p
-                            title={getNodeTitle(node)}
-                            className="truncate text-[13px] font-medium text-foreground"
+                  <span className="text-[11px] text-muted-foreground">
+                    {result.papers.length} papers
+                  </span>
+                </div>
+
+                <div className="overflow-x-auto scrollbar-thin">
+                  <table className="w-full border-collapse text-left">
+                    <thead>
+                      <tr className="bg-muted/40">
+                        <th className="sticky left-0 z-10 min-w-36 border-b border-r border-border bg-muted px-4 py-4 text-xs font-semibold">
+                          Research field
+                        </th>
+
+                        {result.papers.map((paper) => (
+                          <th
+                            key={paper.id}
+                            className="min-w-64 max-w-80 border-b border-r border-border px-4 py-4 align-top last:border-r-0"
                           >
-                            {getNodeTitle(node)}
-                          </p>
+                            <p className="break-words text-xs font-semibold leading-relaxed">
+                              {paper.title}
+                            </p>
 
-                          <p className="mt-1 truncate text-[11px] text-muted-foreground">
-                            {getNodeSubtitle(node)}
-                          </p>
-                        </div>
-                      </button>
-                    </td>
+                            <p className="mt-2 text-[11px] font-normal text-muted-foreground">
+                              {paper.year || "Unknown year"}
 
-                    <td className="px-3 py-4">
-                      <span
-                        className="inline-flex rounded-md px-2 py-1 text-[11px] font-medium"
-                        style={{
-                          backgroundColor: colors.background,
-                          color: colors.accent,
-                        }}
-                      >
-                        {nodeLabels[node.data.type]}
-                      </span>
-                    </td>
+                              {" · "}
 
-                    <td className="px-3 py-4 text-xs text-muted-foreground">
-                      {connectionCount}
-                    </td>
+                              {getEvidenceLabel(paper)}
+                            </p>
+                          </th>
+                        ))}
+                      </tr>
+                    </thead>
 
-                    <td className="px-3 py-4">
-                      <button
-                        type="button"
-                        title="Delete research item"
-                        aria-label={`Delete ${getNodeTitle(node)}`}
-                        onClick={() => setNodeToDelete(node)}
-                        className="flex size-8 cursor-pointer items-center justify-center rounded-md text-muted-foreground hover:bg-red-50 hover:text-red-600"
-                      >
-                        <Trash2 size={14} />
-                      </button>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        )}
+                    <tbody>
+                      {comparisonFields.map((field) => (
+                        <tr key={field.key}>
+                          <th className="sticky left-0 z-10 border-b border-r border-border bg-card px-4 py-4 align-top text-xs font-medium">
+                            {field.label}
+                          </th>
+
+                          {result.papers.map((paper) => {
+                            const analysis = result.analysis.papers.find(
+                              (item) => item.paperId === paper.id
+                            );
+
+                            const value =
+                              analysis?.[field.key] || "Not reported";
+
+                            const missing =
+                              value.trim().toLowerCase() === "not reported";
+
+                            return (
+                              <td
+                                key={paper.id}
+                                className={`min-w-64 max-w-80 whitespace-pre-wrap break-words border-b border-r border-border px-4 py-4 align-top text-xs leading-relaxed last:border-r-0 ${
+                                  missing
+                                    ? "italic text-muted-foreground"
+                                    : "text-foreground"
+                                }`}
+                              >
+                                {value}
+                              </td>
+                            );
+                          })}
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+
+                <div className="flex items-start gap-2 px-4 py-3 text-[11px] leading-relaxed text-muted-foreground">
+                  <Info size={14} className="shrink-0" />
+                  AI-generated extraction based on available abstracts and PDF
+                  excerpts. Verify findings against the original publications.
+                </div>
+              </div>
+
+              <div className="rounded-xl border border-primary/20 bg-card p-4 sm:p-5">
+                <div className="flex items-center gap-2">
+                  <Sparkles size={17} className="text-primary" />
+
+                  <h3 className="text-sm font-semibold">Research synthesis</h3>
+                </div>
+
+                <p className="mt-4 whitespace-pre-wrap break-words text-xs leading-relaxed text-foreground">
+                  {result.analysis.synthesis}
+                </p>
+
+                <div className="mt-5 flex justify-end border-t border-border pt-4">
+                  <button
+                    type="button"
+                    disabled={insightSaved || hasChangedSelection}
+                    onClick={handleSaveInsight}
+                    className="flex cursor-pointer items-center gap-2 rounded-lg border border-primary/30 bg-primary/5 px-3 py-2 text-xs font-medium text-primary hover:bg-primary/10 disabled:cursor-not-allowed disabled:opacity-60"
+                  >
+                    {insightSaved ? (
+                      <Check size={15} />
+                    ) : (
+                      <Lightbulb size={15} />
+                    )}
+
+                    {insightSaved ? "Saved to canvas" : "Save as insight"}
+                  </button>
+                </div>
+              </div>
+            </>
+          ) : (
+            <div className="flex min-h-52 flex-col items-center justify-center rounded-xl border border-dashed border-border bg-card px-5 text-center">
+              <div className="flex size-12 items-center justify-center rounded-xl bg-primary/10 text-primary">
+                <Sparkles size={23} />
+              </div>
+
+              <h3 className="mt-4 text-sm font-medium">
+                Compare your research
+              </h3>
+
+              <p className="mt-2 max-w-sm text-xs leading-relaxed text-muted-foreground">
+                Select between two and four papers and let AI extract their
+                research objectives, methodologies, findings and limitations.
+              </p>
+            </div>
+          )}
+        </div>
       </div>
-
-      <footer className="shrink-0 border-t border-border bg-card px-4 py-3 text-[11px] text-muted-foreground sm:px-6">
-        Showing {filteredNodes.length} of {nodes.length} research items
-      </footer>
-
-      <ConfirmDialog
-        open={nodeToDelete !== null}
-        title="Delete research item?"
-        description={`Are you sure you want to delete "${
-          nodeToDelete ? getNodeTitle(nodeToDelete) : ""
-        }"? Its connections will also be removed.`}
-        confirmLabel="Delete item"
-        variant="danger"
-        onClose={() => setNodeToDelete(null)}
-        onConfirm={handleDelete}
-      />
     </section>
   );
 }
