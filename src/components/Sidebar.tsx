@@ -11,6 +11,7 @@ import {
   Plus,
   Search,
   X,
+  Library,
 } from "lucide-react";
 import toast from "react-hot-toast";
 
@@ -24,6 +25,11 @@ const navItems = [
     label: "Overview",
     href: "/workspaces",
     icon: LayoutGrid,
+  },
+  {
+    label: "Paper Library",
+    href: "/paper-library",
+    icon: Library,
   },
 ];
 

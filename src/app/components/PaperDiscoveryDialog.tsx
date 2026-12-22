@@ -15,11 +15,12 @@ import {
 } from "lucide-react";
 import toast from "react-hot-toast";
 
+import { useCanvasStore, type PaperData } from "@/src/store/canvasStore";
+
 import {
-  useCanvasStore,
-  type PaperData,
-  type ResearchFlowNode,
-} from "@/src/store/canvasStore";
+  isSamePaper,
+  addPapersToActiveWorkspace,
+} from "@/src/lib/paperLibrary";
 
 import PaperImportForm from "./PaperImportForm";
 
@@ -69,8 +70,16 @@ export default function PaperDiscoveryDialog({
   const [hasSearched, setHasSearched] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const existingPapers = nodes.flatMap((node) =>
+    node.data.paper ? [node.data.paper] : []
+  );
+
   const existingPaperIds = new Set(
-    nodes.flatMap((node) => (node.data.paper ? [node.data.paper.id] : []))
+    papers
+      .filter((paper) =>
+        existingPapers.some((existing) => isSamePaper(existing, paper))
+      )
+      .map((paper) => paper.id)
   );
 
   const availablePapers = papers.filter(
@@ -156,70 +165,25 @@ export default function PaperDiscoveryDialog({
   };
 
   const handleImport = (incomingPapers: PaperData[]) => {
-    const state = useCanvasStore.getState();
+    try {
+      const count = addPapersToActiveWorkspace(workspaceId, incomingPapers);
 
-    if (state.activeCanvasId !== workspaceId) {
-      toast.error("The active workspace has changed.");
+      if (!count) {
+        toast.error("These papers are already in your workspace.");
+        return;
+      }
+
+      toast.success(
+        `${count} ${count === 1 ? "paper" : "papers"} added to canvas`
+      );
+
+      onImported();
       onClose();
-      return;
+    } catch (error) {
+      toast.error(
+        error instanceof Error ? error.message : "Unable to import papers."
+      );
     }
-
-    const existingIds = new Set(
-      state.nodes.flatMap((node) =>
-        node.data.paper ? [node.data.paper.id] : []
-      )
-    );
-
-    const papersToImport = incomingPapers.filter((paper) => {
-      if (existingIds.has(paper.id)) return false;
-
-      existingIds.add(paper.id);
-
-      return true;
-    });
-
-    if (papersToImport.length === 0) {
-      toast.error("These papers are already in your workspace.");
-      return;
-    }
-
-    if (state.nodes.length + papersToImport.length > 500) {
-      toast.error("This workspace supports up to 500 nodes.");
-      return;
-    }
-
-    const startX =
-      state.nodes.length > 0
-        ? Math.max(
-            ...state.nodes.map(
-              (node) => node.position.x + (node.measured?.width ?? 300)
-            )
-          ) + 100
-        : 100;
-
-    const newNodes: ResearchFlowNode[] = papersToImport.map((paper, index) => ({
-      id: crypto.randomUUID(),
-      type: "researchNode",
-      position: {
-        x: startX + (index % 3) * 340,
-        y: 100 + Math.floor(index / 3) * 340,
-      },
-      data: {
-        type: "paper",
-        paper,
-      },
-    }));
-
-    state.setNodes([...state.nodes, ...newNodes]);
-
-    toast.success(
-      `${newNodes.length} ${
-        newNodes.length === 1 ? "paper" : "papers"
-      } added to canvas`
-    );
-
-    onImported();
-    onClose();
   };
 
   return (
