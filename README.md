@@ -1,209 +1,248 @@
 # Research Canvas
 
-An AI-native visual workspace for exploring, organizing and reasoning about research papers and ideas.
+A visual AI-powered workspace for discovering research papers,
+organizing ideas, and exploring connections across literature.
 
-Research Canvas is an experimental frontend prototype inspired by the future of AI-assisted research workflows - combining spatial organization, connected knowledge and contextual AI interactions inside an infinite 2D canvas.
+Research Canvas combines an interactive node-based canvas,
+paper management, and contextual AI conversations in a single
+research workspace.
 
-Instead of navigating research through static lists and tables, Research Canvas allows users to think visually:
+## Live Demo
 
-- Organize papers spatially
-- Connect concepts
-- Cluster related ideas
-- Generate AI synthesis
-- Explore contradictions and research gaps
+[Research Canvas](https://research-canvas-two.vercel.app/)
 
-The project was built as an exploratory prototype inspired by the kinds of interaction and UX problems modern AI research tools may evolve toward.
+## Why I Built This
 
----
+While exploring products like Elicit, I became interested in
+how research could move beyond traditional search results,
+documents, and chat interfaces.
 
-## Preview
+I wanted to build a workspace where researchers could organize
+papers visually, connect related ideas, and use AI to explore
+the relationships between them.
 
-![Canvas Screenshot](./public/screenshot-1.png)
+The project focuses primarily on frontend engineering,
+interactive interfaces, state management, and practical
+AI integration, with a lightweight backend for authentication
+and workspace persistence.
 
-![Canvas Screenshot](./public/screenshot-2.png)
+## Features
 
-![Canvas Screenshot](./public/screenshot-2.png)
+### Interactive Research Canvas
 
-## Live
+- Drag, connect, edit, and organize research nodes.
+- Create paper, insight, question, note, and cluster nodes.
+- Define relationships between research items.
+- Pan, zoom, select, and navigate using canvas controls.
+- Automatically save workspace changes.
 
-Live Prototype: [Research Canvas](https://research-canvas-two.vercel.app/)
+### Paper Discovery and Import
 
----
+- Search research papers using the OpenAlex API.
+- Import research paper metadata and abstracts.
+- Import and extract text from PDF documents.
+- Manually add research papers.
+- Browse imported papers through a shared paper library.
 
-# Core Idea
+### Contextual AI Assistant
 
-Traditional research interfaces are mostly linear:
+- Streaming AI responses using Google Gemini.
+- Split-view canvas and AI assistant.
+- Select specific research nodes as conversation context.
+- Automatically use a limited set of nodes from the active
+  workspace when no manual context is selected.
+- Explore connected research using graph traversal.
+- Save AI responses as insight nodes.
 
-- Search results
-- Tables
-- Documents
-- Chat windows
+### Multiple Workspace Views
 
-Research Canvas explores a different interaction model:
-A spatial workspace where papers, insights and ideas become movable knowledge objects.
+- Canvas: visually organize and connect research.
+- Table: compare findings across selected research papers.
+- List: manage reading progress and research status.
 
-The prototype focuses heavily on:
+All three views use the same underlying workspace data.
 
-- Interaction quality
-- AI-native UX
-- Frontend performance
-- Information hierarchy
-- Calm research oriented design
+### Workspace Management
 
----
+- Create, rename, and delete workspaces.
+- Explore a preconfigured example workspace.
+- Email and password authentication.
+- PostgreSQL-backed workspace persistence.
+- Responsive desktop and mobile layouts.
 
-# Features
+## Tech Stack
 
-### Infinite 2D Research Canvas
+| Layer            | Technologies                           |
+| ---------------- | -------------------------------------- |
+| Frontend         | Next.js, React, TypeScript             |
+| Styling          | Tailwind CSS, Lucide React             |
+| Canvas           | React Flow                             |
+| State Management | Zustand                                |
+| Backend          | Next.js Server Actions, Route Handlers |
+| Database         | PostgreSQL, Drizzle ORM                |
+| Authentication   | Auth.js, bcryptjs                      |
+| AI               | Google Gemini                          |
+| Paper Discovery  | OpenAlex API                           |
+| PDF Processing   | PDF.js                                 |
+| Validation       | Zod                                    |
 
-- Zoomable and pannable workspace
-- Spatial organization of ideas
-- Smooth drag interactions
-- Relationship mapping between papers
+## Project Structure
 
-### AI-Native Research Workflows
+```text
+src/
+├── app/             # Pages, layouts and API routes
+├── components/      # Shared UI and application components
+├── store/           # Canvas and research conversation state
+├── lib/
+│   ├── actions/     # Workspace and graph server actions
+│   ├── ai/          # AI streaming and research context
+│   └── validations/ # Input validation
+├── db/              # Database connection and schema
+├── data/            # Example workspace data
+├── types/           # TypeScript declarations
+└── auth.ts          # Authentication configuration
+```
 
-- AI-generated paper summaries
-- Research synthesis cards
-- Contradiction analysis
-- Theme extraction
-- Research gap exploration
+## Technical Highlights
 
-### Multiple Node Types
+- Custom React Flow nodes and typed research relationships.
+- Shared Zustand state across canvas, table, and list views.
+- Breadth-first traversal for connected research context.
+- Streaming AI responses using Server-Sent Events.
+- Debounced workspace autosave.
+- Client-side PDF text extraction.
+- Responsive canvas controls and CSS container queries.
+- Authenticated workspace access and server-side validation.
 
-- Research Papers
-- AI Insights
-- Questions
-- Notes
-- Concept Clusters
+## Getting Started
 
-### Contextual Exploration
+### Prerequisites
 
-- Connected research relationships
-- Expandable knowledge graph
-- Dynamic context panel
-- Interactive research sessions
+- Node.js 22.13 or newer in the Node.js 22 release line
+  (or Node.js 24)
+- PostgreSQL database
+- Gemini API key
+- OpenAlex API key
 
-### Thoughtful UX
-
-- Calm light-themed interface
-- Smooth animations
-- Polished loading states
-- Responsive interactions
-- Editorial-style information hierarchy
-
----
-
-# Design Philosophy
-
-This project intentionally avoids:
-
-- Dashboard heavy UI
-- Overly futuristic AI aesthetics
-- Excessive visual noise
-- Feature overload
-
-Instead, the goal was to create:
-
-- A calmer research environment
-- Readable interfaces
-- Thoughtful interaction patterns
-- Spatial reasoning workflows
-- AI-assisted exploration that feels collaborative rather than intrusive
-
-The interface design draws inspiration from products like:
-
-- Linear
-- Notion
-- Elicit
-- Perplexity
-- Arc Browser
-- Milanote
-- tldraw
-
----
-
-# Tech Stack
-
-## Frontend
-
-- Next.js
-- TypeScript
-- TailwindCSS
-- React Flow
-- Zustand
-- Framer Motion
-- shadcn/ui
-
-## AI
-
-- Gemini API (mocked/experimental workflows)
-
----
-
-# Technical Focus Areas
-
-This prototype intentionally focused on:
-
-- Performant canvas rendering
-- Smooth drag/zoom interactions
-- Scalable node architecture
-- Frontend responsiveness
-- Async UX patterns
-- Interaction polish
-- Clean information density
-
----
-
-# Why I Built This
-
-While exploring AI-assisted research products, I became interested in how research workflows could evolve beyond traditional interfaces like tables, search pages and chat windows.
-
-This project was built as an exploration into:
-
-- Spatial knowledge interfaces
-- AI-native UX patterns
-- Visual reasoning systems
-- Contextual information workflows
-
-Rather than building a full SaaS application, the focus was on crafting a believable product prototype with strong frontend quality and thoughtful interaction design.
-
----
-
-# Running Locally
+### 1. Clone the repository
 
 ```bash
-# Clone repository
-git clone <repo-url>
+git clone https://github.com/Pradeep07-dev/Research-Canvas.git
+cd Research-Canvas
+```
 
-# Install dependencies
+### 2. Install dependencies
+
+```bash
 npm install
+```
 
-# Start development server
+### 3. Configure environment variables
+
+```bash
+cp .env.example .env.local
+```
+
+Provide the required values in `.env.local`.
+
+Generate an authentication secret using:
+
+```bash
+openssl rand -base64 32
+```
+
+### 4. Set up a fresh development database
+
+```bash
+npx drizzle-kit push
+```
+
+### 5. Start the application
+
+```bash
 npm run dev
 ```
 
----
+Open http://localhost:3000 in your browser.
 
-# Future Explorations
+## Architectural Decisions
 
-Potential directions:
+### 1. Shared State Across Multiple Workspace Views
 
-- Collaborative research sessions
-- Semantic clustering
-- Citation graph generation
-- Real-time multiplayer canvas
-- PDF ingestion
-- Streaming AI workflows
-- Research timeline visualization
-- Mobile research companion
+I chose Zustand as a shared source of truth for research
+nodes and connections instead of maintaining separate state
+for the Canvas, Table, and List views.
 
----
+All three views represent the same research data in different
+ways. Maintaining separate state would introduce unnecessary
+synchronization logic and could lead to inconsistent data
+when switching between views.
 
-# Author
+With this approach, updating a paper's reading status in
+the List view is also reflected in the Canvas and Table views.
+
+The trade-off is that shared state needs to be structured
+carefully to avoid unnecessary component re-renders.
+
+### 2. Graph-Based AI Context Instead of Vector Search
+
+Instead of introducing embeddings, a vector database, or
+a separate retrieval pipeline, I chose to use the existing
+research graph to provide context to the AI assistant.
+
+When a user selects research nodes and enables connected
+context, the application uses breadth-first search (BFS)
+to discover related nodes through their connections.
+
+The traversal is limited to two levels and six additional
+connected nodes. This helps keep the context focused and
+limits the amount of data sent to the AI model.
+
+I chose this approach because the relationships created
+by researchers already provide meaningful context about
+how their research items are connected.
+
+The trade-off is that relevant but unconnected papers
+may be missed. Semantic search could address this in a
+future version.
+
+### 3. Client-Side Updates with Debounced Server Persistence
+
+I wanted canvas interactions to remain responsive without
+making a database request on every node movement or edit.
+
+Changes are applied immediately to the Zustand store.
+The autosave mechanism waits for one second of inactivity
+before persisting the updated workspace to PostgreSQL.
+
+The graph is saved as a complete snapshot inside a database
+transaction, keeping the persistence logic straightforward
+and ensuring nodes and their connections are saved together.
+
+The trade-off is that saving the entire graph becomes less
+efficient as workspaces grow. Incremental updates would
+be a better approach for significantly larger workspaces
+or real-time collaboration.
+
+## Current Limitations
+
+- AI conversations are kept in memory rather than stored
+  permanently in the database.
+- PDF import supports text-based PDFs, not scanned documents.
+- AI-generated findings require user verification.
+- Real-time collaboration is not currently supported.
+
+## Future Improvements
+
+- Persistent conversation history.
+- Collaborative research workspaces.
+- Improved citation tracking.
+- Workspace version history.
+
+## Author
 
 Pradeep Reddy
 
-<a href="https://my-portfolio-4raa.vercel.app/" target="_blank">Portfolio</a>
-
-<a href="https://www.linkedin.com/in/pradeep-reddy-1461201b3/" target="_blank">Linkedin</a>
+- [Portfolio](https://my-portfolio-4raa.vercel.app/)
+- [GitHub](https://github.com/Pradeep07-dev)
+- [LinkedIn](https://www.linkedin.com/in/pradeep-reddy-1461201b3/)

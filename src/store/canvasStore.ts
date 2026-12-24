@@ -1,7 +1,27 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
-import { Node, Edge } from "@xyflow/react";
-import { mockNodes, mockEdges } from "@/src/data/mockPapers";
+
+import {
+  applyNodeChanges,
+  applyEdgeChanges,
+  type Node,
+  type Edge,
+  type NodeChange,
+  type EdgeChange,
+} from "@xyflow/react";
+
+import { normalizeEdges } from "@/src/lib/canvasEdges";
+
+import {
+  getWorkspaces,
+  createWorkspace,
+  renameWorkspace,
+  deleteWorkspace,
+} from "@/src/lib/actions/workspaceActions";
+
+import { saveWorkspaceGraph } from "@/src/lib/actions/graphActions";
+import { toCanvasSession } from "@/src/lib/workspaceMapper";
+import { serializeGraph } from "@/src/lib/graphSerializer";
 
 export type NodeType = "paper" | "insight" | "question" | "note" | "cluster";
 
@@ -16,6 +36,12 @@ export interface PaperData {
   citations: number;
   aiSummary: string;
   status: "unread" | "reviewing" | "annotated" | "connected" | "synthesized";
+  source?: "openalex" | "pdf" | "manual";
+  sourceUrl?: string;
+  fullText?: string;
+  fileName?: string;
+  pageCount?: number;
+  textTruncated?: boolean;
 }
 
 export interface InsightData {
@@ -49,13 +75,11 @@ export interface ClusterData {
 
 export interface ResearchNodeData extends Record<string, unknown> {
   type: NodeType;
-
   paper?: PaperData;
   insight?: InsightData;
   question?: QuestionData;
   note?: NoteData;
   cluster?: ClusterData;
-
   selected?: boolean;
 }
 
@@ -66,7 +90,6 @@ export interface CanvasSession {
   title: string;
   createdAt: string;
   lastAccessed: string;
-
   nodes: ResearchFlowNode[];
   edges: Edge[];
 }
@@ -88,208 +111,422 @@ export interface CanvasState {
   selectedNodeId: string | null;
   sidebarCollapsed: boolean;
   rightPanelOpen: boolean;
-
   recentPapers: RecentPaper[];
+
+  isLoadingWorkspaces: boolean;
+  workspaceError: string | null;
 
   setNodes: (nodes: ResearchFlowNode[]) => void;
   setEdges: (edges: Edge[]) => void;
 
+  onNodesChange: (changes: NodeChange<ResearchFlowNode>[]) => void;
+
+  onEdgesChange: (changes: EdgeChange<Edge>[]) => void;
+
   selectNode: (id: string | null) => void;
 
   toggleSidebar: () => void;
+
   setSidebarCollapsed: (collapsed: boolean) => void;
 
   setRightPanel: (open: boolean) => void;
 
   addNode: (node: ResearchFlowNode) => void;
-  removeNode: (id: string) => void;
 
-  createCanvas: (title: string) => string;
+  updateNode: (id: string, data: Partial<ResearchNodeData>) => void;
+
+  removeNode: (id: string) => void;
+  removeEdge: (id: string) => void;
+
+  removeElements: (nodeIds: string[], edgeIds: string[]) => void;
+
+  deleteSelectedElements: () => void;
+
+  loadWorkspaces: () => Promise<void>;
+
+  createCanvas: (title: string) => Promise<string>;
+
+  renameCanvas: (id: string, title: string) => Promise<void>;
+
   switchCanvas: (id: string) => void;
-  deleteCanvas: (id: string) => void;
+
+  deleteCanvas: (id: string) => Promise<void>;
+
+  saveCanvas: (id: string) => Promise<void>;
 
   addRecentPaper: (paper: RecentPaper) => void;
+
   removeRecentPaper: (id: string) => void;
 }
 
-const defaultCanvas: CanvasSession = {
-  id: "canvas-001",
-  title: "Transformer Architecture Survey",
-  createdAt: "May 18, 2026",
-  lastAccessed: "Just now",
-  nodes: mockNodes as ResearchFlowNode[],
-  edges: mockEdges,
-};
+function updateActiveGraph(
+  state: CanvasState,
+  nodes: ResearchFlowNode[],
+  edges: Edge[]
+): Partial<CanvasState> {
+  if (!state.activeCanvasId) {
+    return {};
+  }
 
-const defaultRecentPapers: RecentPaper[] = [
-  {
-    id: "rp-001",
-    title: "Attention Is All You Need",
-    year: 2017,
-    venue: "NeurIPS",
-  },
-  {
-    id: "rp-002",
-    title: "GPT-4 Technical Report",
-    year: 2023,
-    venue: "arXiv",
-  },
-];
+  const nodeIds = new Set(nodes.map((node) => node.id));
+
+  const validEdges = edges.filter(
+    (edge) => nodeIds.has(edge.source) && nodeIds.has(edge.target)
+  );
+
+  const selectedNodeExists =
+    state.selectedNodeId !== null && nodeIds.has(state.selectedNodeId);
+
+  return {
+    nodes,
+
+    edges: validEdges,
+
+    selectedNodeId: selectedNodeExists ? state.selectedNodeId : null,
+
+    rightPanelOpen: selectedNodeExists && state.rightPanelOpen,
+
+    canvases: state.canvases.map((canvas) =>
+      canvas.id === state.activeCanvasId
+        ? {
+            ...canvas,
+            nodes,
+            edges: validEdges,
+          }
+        : canvas
+    ),
+  };
+}
 
 export const useCanvasStore = create<CanvasState>()(
   persist(
     (set, get) => ({
-      canvases: [defaultCanvas],
+      canvases: [],
+      activeCanvasId: "",
 
-      activeCanvasId: "canvas-001",
-
-      nodes: mockNodes as ResearchFlowNode[],
-      edges: mockEdges,
+      nodes: [],
+      edges: [],
 
       selectedNodeId: null,
-
       sidebarCollapsed: false,
       rightPanelOpen: false,
+      recentPapers: [],
 
-      recentPapers: defaultRecentPapers,
+      isLoadingWorkspaces: true,
+      workspaceError: null,
 
       setNodes: (nodes) => {
-        const { activeCanvasId, canvases } = get();
-
-        set({
-          nodes,
-          canvases: canvases.map((canvas) =>
-            canvas.id === activeCanvasId ? { ...canvas, nodes } : canvas
-          ),
-        });
+        set((state) => updateActiveGraph(state, nodes, state.edges));
       },
 
       setEdges: (edges) => {
-        const { activeCanvasId, canvases } = get();
+        set((state) => updateActiveGraph(state, state.nodes, edges));
+      },
 
-        set({
-          edges,
-          canvases: canvases.map((canvas) =>
-            canvas.id === activeCanvasId ? { ...canvas, edges } : canvas
-          ),
+      onNodesChange: (changes) => {
+        set((state) => {
+          const nodes = applyNodeChanges(changes, state.nodes);
+
+          return updateActiveGraph(state, nodes, state.edges);
+        });
+      },
+
+      onEdgesChange: (changes) => {
+        set((state) => {
+          const edges = applyEdgeChanges(changes, state.edges);
+
+          return updateActiveGraph(state, state.nodes, edges);
         });
       },
 
       addNode: (node) => {
-        const { nodes, activeCanvasId, canvases } = get();
+        set((state) =>
+          updateActiveGraph(state, [...state.nodes, node], state.edges)
+        );
+      },
 
-        const updatedNodes = [...nodes, node];
+      updateNode: (id, data) => {
+        set((state) => {
+          const nodes = state.nodes.map((node) =>
+            node.id === id
+              ? {
+                  ...node,
+                  data: {
+                    ...node.data,
+                    ...data,
+                  },
+                }
+              : node
+          );
 
-        set({
-          nodes: updatedNodes,
-          canvases: canvases.map((canvas) =>
-            canvas.id === activeCanvasId
-              ? { ...canvas, nodes: updatedNodes }
-              : canvas
-          ),
+          return updateActiveGraph(state, nodes, state.edges);
         });
       },
 
       removeNode: (id) => {
-        const { nodes, edges, activeCanvasId, canvases } = get();
+        get().removeElements([id], []);
+      },
 
-        const updatedNodes = nodes.filter((node) => node.id !== id);
+      removeEdge: (id) => {
+        get().removeElements([], [id]);
+      },
 
-        const updatedEdges = edges.filter(
-          (edge) => edge.source !== id && edge.target !== id
-        );
+      removeElements: (nodeIds, edgeIds) => {
+        const removedNodes = new Set(nodeIds);
+        const removedEdges = new Set(edgeIds);
 
-        set({
-          nodes: updatedNodes,
-          edges: updatedEdges,
+        set((state) => {
+          const nodes = state.nodes.filter(
+            (node) => !removedNodes.has(node.id)
+          );
 
-          canvases: canvases.map((canvas) =>
-            canvas.id === activeCanvasId
-              ? {
-                  ...canvas,
-                  nodes: updatedNodes,
-                  edges: updatedEdges,
-                }
-              : canvas
-          ),
+          const edges = state.edges.filter(
+            (edge) =>
+              !removedEdges.has(edge.id) &&
+              !removedNodes.has(edge.source) &&
+              !removedNodes.has(edge.target)
+          );
+
+          return updateActiveGraph(state, nodes, edges);
         });
       },
 
-      selectNode: (id) =>
+      deleteSelectedElements: () => {
+        const { nodes, edges, removeElements } = get();
+
+        const nodeIds = nodes
+          .filter((node) => node.selected)
+          .map((node) => node.id);
+
+        const edgeIds = edges
+          .filter((edge) => edge.selected)
+          .map((edge) => edge.id);
+
+        if (nodeIds.length === 0 && edgeIds.length === 0) {
+          return;
+        }
+
+        removeElements(nodeIds, edgeIds);
+      },
+
+      selectNode: (id) => {
         set({
           selectedNodeId: id,
           rightPanelOpen: id !== null,
-        }),
+        });
+      },
 
-      toggleSidebar: () =>
+      toggleSidebar: () => {
         set((state) => ({
           sidebarCollapsed: !state.sidebarCollapsed,
-        })),
+        }));
+      },
 
-      setSidebarCollapsed: (collapsed) =>
+      setSidebarCollapsed: (collapsed) => {
         set({
           sidebarCollapsed: collapsed,
-        }),
+        });
+      },
 
-      setRightPanel: (open) =>
+      setRightPanel: (open) => {
         set({
           rightPanelOpen: open,
-        }),
+        });
+      },
 
-      createCanvas: (title) => {
-        const id = `canvas-${Date.now()}`;
+      saveCanvas: async (id) => {
+        const canvas = get().canvases.find((canvas) => canvas.id === id);
 
-        const newCanvas: CanvasSession = {
-          id,
-          title,
-          createdAt: new Date().toLocaleDateString(),
-          lastAccessed: "Just now",
-          nodes: [],
-          edges: [],
-        };
+        if (!canvas) {
+          throw new Error("Workspace not found");
+        }
+
+        const graph = serializeGraph(canvas.nodes, canvas.edges);
+
+        const result = await saveWorkspaceGraph(id, graph);
 
         set((state) => ({
-          canvases: [...state.canvases, newCanvas],
-          activeCanvasId: id,
+          canvases: state.canvases.map((canvas) =>
+            canvas.id === id
+              ? {
+                  ...canvas,
+                  lastAccessed: new Date(result.updatedAt).toISOString(),
+                }
+              : canvas
+          ),
+        }));
+      },
+
+      loadWorkspaces: async () => {
+        set({
+          isLoadingWorkspaces: true,
+          workspaceError: null,
+          canvases: [],
+          activeCanvasId: "",
           nodes: [],
           edges: [],
+          recentPapers: [],
+          selectedNodeId: null,
+          rightPanelOpen: false,
+        });
+
+        try {
+          const workspaces = await getWorkspaces();
+
+          const canvases: CanvasSession[] = workspaces.map((workspace) =>
+            toCanvasSession(workspace)
+          );
+
+          const activeCanvas = canvases[0];
+
+          set({
+            canvases,
+
+            activeCanvasId: activeCanvas?.id ?? "",
+
+            nodes: activeCanvas?.nodes ?? [],
+
+            edges: activeCanvas?.edges ?? [],
+
+            selectedNodeId: null,
+            rightPanelOpen: false,
+          });
+        } catch (error) {
+          console.error("Failed to load workspaces:", error);
+
+          set({
+            workspaceError: "Unable to load your workspaces.",
+          });
+        } finally {
+          set({
+            isLoadingWorkspaces: false,
+          });
+        }
+      },
+
+      createCanvas: async (title) => {
+        const workspace = await createWorkspace(
+          title.trim() || "Untitled workspace"
+        );
+
+        const canvas = toCanvasSession(workspace);
+
+        set((state) => ({
+          canvases: [...state.canvases, canvas],
+
+          activeCanvasId: canvas.id,
+
+          nodes: [],
+          edges: [],
+
           selectedNodeId: null,
           rightPanelOpen: false,
         }));
 
-        return id;
+        return canvas.id;
+      },
+
+      renameCanvas: async (id, title) => {
+        const workspace = await renameWorkspace(id, title);
+
+        set((state) => ({
+          canvases: state.canvases.map((canvas) =>
+            canvas.id === id
+              ? {
+                  ...canvas,
+
+                  title: workspace.title,
+
+                  lastAccessed: new Date(workspace.updatedAt).toISOString(),
+                }
+              : canvas
+          ),
+        }));
       },
 
       switchCanvas: (id) => {
-        const canvas = get().canvases.find((c) => c.id === id);
+        const canvas = get().canvases.find((canvas) => canvas.id === id);
 
         if (!canvas) return;
 
-        set({
+        const nodes = canvas.nodes.map((node) => ({
+          ...node,
+          selected: false,
+          dragging: false,
+        }));
+
+        const edges = normalizeEdges(canvas.edges, nodes).map((edge) => ({
+          ...edge,
+          selected: false,
+        }));
+
+        set((state) => ({
           activeCanvasId: id,
-          nodes: canvas.nodes,
-          edges: canvas.edges,
+
+          nodes,
+          edges,
+
           selectedNodeId: null,
           rightPanelOpen: false,
-        });
+
+          canvases: state.canvases.map((item) =>
+            item.id === id
+              ? {
+                  ...item,
+                  nodes,
+                  edges,
+                }
+              : item
+          ),
+        }));
       },
 
-      deleteCanvas: (id) => {
-        const { canvases, activeCanvasId } = get();
+      deleteCanvas: async (id) => {
+        await deleteWorkspace(id);
 
-        if (canvases.length <= 1) return;
+        set((state) => {
+          const remaining = state.canvases.filter((canvas) => canvas.id !== id);
 
-        const filtered = canvases.filter((c) => c.id !== id);
+          if (state.activeCanvasId !== id) {
+            return {
+              canvases: remaining,
+            };
+          }
 
-        const nextCanvas = activeCanvasId === id ? filtered[0] : filtered[0];
+          const nextCanvas = remaining[0];
 
-        set({
-          canvases: filtered,
-          activeCanvasId: nextCanvas.id,
-          nodes: nextCanvas.nodes,
-          edges: nextCanvas.edges,
-          selectedNodeId: null,
-          rightPanelOpen: false,
+          const nodes = (nextCanvas?.nodes ?? []).map((node) => ({
+            ...node,
+            selected: false,
+            dragging: false,
+          }));
+
+          const edges = normalizeEdges(nextCanvas?.edges ?? [], nodes).map(
+            (edge) => ({
+              ...edge,
+              selected: false,
+            })
+          );
+
+          return {
+            canvases: remaining.map((canvas) =>
+              canvas.id === nextCanvas?.id
+                ? {
+                    ...canvas,
+                    nodes,
+                    edges,
+                  }
+                : canvas
+            ),
+
+            activeCanvasId: nextCanvas?.id ?? "",
+
+            nodes,
+            edges,
+
+            selectedNodeId: null,
+            rightPanelOpen: false,
+          };
         });
       },
 
@@ -297,7 +534,8 @@ export const useCanvasStore = create<CanvasState>()(
         set((state) => ({
           recentPapers: [
             paper,
-            ...state.recentPapers.filter((p) => p.id !== paper.id),
+
+            ...state.recentPapers.filter((item) => item.id !== paper.id),
           ].slice(0, 20),
         }));
       },
@@ -308,8 +546,13 @@ export const useCanvasStore = create<CanvasState>()(
         }));
       },
     }),
+
     {
-      name: "research-canvas-store",
+      name: "research-canvas-preferences",
+
+      partialize: (state) => ({
+        sidebarCollapsed: state.sidebarCollapsed,
+      }),
     }
   )
 );

@@ -1,134 +1,164 @@
-import { NextRequest, NextResponse } from "next/server";
+import { NextResponse } from "next/server";
 import { GoogleGenerativeAI } from "@google/generative-ai";
+import { z } from "zod";
 
-const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY!);
+import { auth } from "@/src/auth";
 
-type Message = {
-  role: "user" | "assistant" | "system";
-  content: string;
-};
+const requestSchema = z.object({
+  messages: z
+    .array(
+      z.object({
+        role: z.enum(["system", "user", "assistant"]),
+        content: z.string().min(1).max(70000),
+      })
+    )
+    .min(1)
+    .max(30),
 
-function buildPrompt(messages: Message[]) {
-  return messages
-    .map((m) => {
-      if (m.role === "system") {
-        return `System: ${m.content}`;
-      }
+  stream: z.boolean().default(true),
+});
 
-      if (m.role === "assistant") {
-        return `Assistant: ${m.content}`;
-      }
+const MAX_REQUEST_LENGTH = 250000;
 
-      return `User: ${m.content}`;
-    })
-    .join("\n\n");
-}
-
-export async function POST(request: NextRequest) {
+export async function POST(request: Request) {
   try {
-    const body = await request.json();
+    const session = await auth();
 
-    const { messages, stream = false, model = "gemini-2.5-flash" } = body;
+    if (!session?.user?.id) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
 
-    if (!messages || !Array.isArray(messages)) {
+    const rawBody = await request.text();
+
+    if (rawBody.length > MAX_REQUEST_LENGTH) {
       return NextResponse.json(
-        { error: "Messages are required" },
+        { error: "Request is too large" },
+        { status: 413 }
+      );
+    }
+
+    let body: unknown;
+
+    try {
+      body = JSON.parse(rawBody);
+    } catch {
+      return NextResponse.json(
+        { error: "Invalid JSON request" },
         { status: 400 }
       );
     }
 
-    if (!process.env.GEMINI_API_KEY) {
+    const result = requestSchema.safeParse(body);
+
+    if (!result.success) {
       return NextResponse.json(
-        { error: "Missing GEMINI_API_KEY" },
-        { status: 500 }
+        { error: "Invalid chat request" },
+        { status: 400 }
       );
     }
 
-    const prompt = buildPrompt(messages);
+    const apiKey = process.env.GEMINI_API_KEY;
 
-    const geminiModel = genAI.getGenerativeModel({
-      model,
+    if (!apiKey) {
+      return NextResponse.json(
+        { error: "AI service is unavailable" },
+        { status: 503 }
+      );
+    }
+
+    const { messages, stream } = result.data;
+
+    const genAI = new GoogleGenerativeAI(apiKey);
+
+    const model = genAI.getGenerativeModel({
+      model: "gemini-2.5-flash",
     });
 
-    if (stream) {
-      const result = await geminiModel.generateContentStream(prompt);
+    const prompt = messages
+      .map((message) => {
+        const role =
+          message.role === "system"
+            ? "System"
+            : message.role === "user"
+            ? "User"
+            : "Assistant";
 
-      const encoder = new TextEncoder();
+        return `${role}: ${message.content}`;
+      })
+      .join("\n\n");
 
-      const readable = new ReadableStream({
-        async start(controller) {
-          try {
-            controller.enqueue(
-              encoder.encode(
-                `data: ${JSON.stringify({
-                  type: "start",
-                })}\n\n`
-              )
-            );
+    if (!stream) {
+      const result = await model.generateContent(prompt);
 
-            for await (const chunk of result.stream) {
-              const text = chunk.text();
-
-              if (text) {
-                controller.enqueue(
-                  encoder.encode(
-                    `data: ${JSON.stringify({
-                      type: "chunk",
-                      chunk: text,
-                    })}\n\n`
-                  )
-                );
-              }
-            }
-
-            controller.enqueue(
-              encoder.encode(
-                `data: ${JSON.stringify({
-                  type: "done",
-                })}\n\n`
-              )
-            );
-
-            controller.close();
-          } catch (error) {
-            controller.enqueue(
-              encoder.encode(
-                `data: ${JSON.stringify({
-                  type: "error",
-                  error:
-                    error instanceof Error ? error.message : "Streaming error",
-                })}\n\n`
-              )
-            );
-
-            controller.close();
-          }
-        },
-      });
-
-      return new NextResponse(readable, {
-        headers: {
-          "Content-Type": "text/event-stream",
-          "Cache-Control": "no-cache",
-          Connection: "keep-alive",
-        },
+      return NextResponse.json({
+        content: result.response.text(),
       });
     }
 
-    const result = await geminiModel.generateContent(prompt);
+    const encoder = new TextEncoder();
 
-    const response = await result.response;
+    const readableStream = new ReadableStream({
+      async start(controller) {
+        const sendEvent = (data: object) => {
+          controller.enqueue(
+            encoder.encode(`data: ${JSON.stringify(data)}\n\n`)
+          );
+        };
 
-    return NextResponse.json({
-      content: response.text(),
+        try {
+          sendEvent({ type: "start" });
+
+          const result = await model.generateContentStream(prompt, {
+            signal: request.signal,
+          });
+
+          for await (const chunk of result.stream) {
+            if (request.signal.aborted) break;
+
+            const content = chunk.text();
+
+            if (content) {
+              sendEvent({
+                type: "chunk",
+                content,
+              });
+            }
+          }
+
+          if (!request.signal.aborted) {
+            sendEvent({ type: "done" });
+          }
+        } catch (error) {
+          if (!request.signal.aborted) {
+            console.error("Gemini stream error:", error);
+
+            try {
+              sendEvent({
+                type: "error",
+                error: "Unable to generate AI response",
+              });
+            } catch {}
+          }
+        } finally {
+          try {
+            controller.close();
+          } catch {}
+        }
+      },
+    });
+
+    return new Response(readableStream, {
+      headers: {
+        "Content-Type": "text/event-stream",
+        "Cache-Control": "no-cache, no-transform",
+        Connection: "keep-alive",
+      },
     });
   } catch (error) {
-    console.error("Gemini Route Error:", error);
+    console.error("AI request failed:", error);
 
     return NextResponse.json(
-      {
-        error: error instanceof Error ? error.message : "Internal server error",
-      },
+      { error: "Unable to complete AI request" },
       { status: 500 }
     );
   }
