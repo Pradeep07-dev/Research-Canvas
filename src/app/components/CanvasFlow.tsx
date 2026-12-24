@@ -24,16 +24,35 @@ import "@xyflow/react/dist/style.css";
 
 import { useCanvasStore } from "@/src/store/canvasStore";
 import type { ResearchFlowNode } from "@/src/store/canvasStore";
+
 import { getNodeColors } from "@/src/lib/nodeColors";
+
 import {
   getDefaultRelationship,
   validateConnection,
 } from "@/src/lib/researchRelationships";
+
 import ResearchNodeComponent from "./ResearchNodeComponent";
 
 const nodeTypes: NodeTypes = {
   researchNode: ResearchNodeComponent,
 };
+
+type ViewportMode = "desktop" | "compact" | "touch";
+
+function getViewportMode(): ViewportMode {
+  if (typeof window === "undefined") return "desktop";
+
+  if (window.matchMedia("(pointer: coarse)").matches) {
+    return "touch";
+  }
+
+  if (window.matchMedia("(max-width: 767px)").matches) {
+    return "compact";
+  }
+
+  return "desktop";
+}
 
 interface CanvasFlowProps {
   onFlowReady?: (instance: ReactFlowInstance<ResearchFlowNode, Edge>) => void;
@@ -52,6 +71,7 @@ export default function CanvasFlow({
   interactionMode,
 }: CanvasFlowProps) {
   const nodes = useCanvasStore((state) => state.nodes);
+
   const edges = useCanvasStore((state) => state.edges);
 
   const onNodesChange = useCanvasStore((state) => state.onNodesChange);
@@ -60,30 +80,28 @@ export default function CanvasFlow({
 
   const selectNode = useCanvasStore((state) => state.selectNode);
 
-  const [minimapSize, setMinimapSize] = useState({
-    width: 160,
-    height: 100,
-  });
+  const [viewportMode, setViewportMode] =
+    useState<ViewportMode>(getViewportMode);
 
   useEffect(() => {
-    const updateMinimapSize = () => {
-      const width = window.innerWidth;
+    const widthQuery = window.matchMedia("(max-width: 767px)");
 
-      if (width < 640) {
-        setMinimapSize({ width: 90, height: 65 });
-      } else if (width < 1024) {
-        setMinimapSize({ width: 120, height: 80 });
-      } else {
-        setMinimapSize({ width: 160, height: 100 });
-      }
+    const pointerQuery = window.matchMedia("(pointer: coarse)");
+
+    const handleChange = () => {
+      setViewportMode(getViewportMode());
     };
 
-    updateMinimapSize();
+    handleChange();
 
-    window.addEventListener("resize", updateMinimapSize);
+    widthQuery.addEventListener("change", handleChange);
+
+    pointerQuery.addEventListener("change", handleChange);
 
     return () => {
-      window.removeEventListener("resize", updateMinimapSize);
+      widthQuery.removeEventListener("change", handleChange);
+
+      pointerQuery.removeEventListener("change", handleChange);
     };
   }, []);
 
@@ -147,9 +165,12 @@ export default function CanvasFlow({
 
   const isSelectMode = interactionMode === "select";
 
+  const isCompact = viewportMode !== "desktop";
+
   return (
     <div className="h-full w-full min-h-0 min-w-0">
       <ReactFlow<ResearchFlowNode, Edge>
+        key={viewportMode}
         nodes={nodes}
         edges={edges}
         onNodesChange={onNodesChange}
@@ -186,9 +207,9 @@ export default function CanvasFlow({
         onMove={(_, viewport) => {
           onZoomChange(viewport.zoom);
         }}
-        panOnDrag={isSelectMode ? [1, 2] : true}
+        panOnDrag={isCompact || !isSelectMode ? true : [1, 2]}
         nodesDraggable={isSelectMode}
-        selectionOnDrag={isSelectMode}
+        selectionOnDrag={isSelectMode && !isCompact}
         selectionMode={SelectionMode.Partial}
         elementsSelectable={isSelectMode}
         nodesConnectable={isSelectMode}
@@ -202,8 +223,6 @@ export default function CanvasFlow({
 
         <MiniMap<ResearchFlowNode>
           style={{
-            width: minimapSize.width,
-            height: minimapSize.height,
             background: "var(--card)",
             border: "1px solid var(--border)",
             borderRadius: 8,

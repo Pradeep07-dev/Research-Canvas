@@ -419,7 +419,7 @@ export default function CanvasScreen() {
         </div>
       )}
 
-      <header className="relative z-20 flex h-16 shrink-0 items-center justify-between gap-3 border-b border-border bg-card px-3 sm:px-5">
+      <header className="relative z-20 grid shrink-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 border-b border-border bg-card px-3 py-2.5 sm:px-5 xl:h-16 xl:grid-cols-[minmax(0,1fr)_auto_auto] xl:py-0">
         <div className="flex min-w-0 items-center gap-3">
           <div className="min-w-0">
             <button
@@ -451,13 +451,15 @@ export default function CanvasScreen() {
         </div>
 
         {hasWorkspace && (
-          <WorkspaceViewSwitcher
-            value={activeView}
-            onChange={(view) => {
-              setRightPanel(false);
-              setActiveView(view);
-            }}
-          />
+          <div className="order-last col-span-2 flex xl:order-none xl:col-span-1">
+            <WorkspaceViewSwitcher
+              value={activeView}
+              onChange={(view) => {
+                setRightPanel(false);
+                setActiveView(view);
+              }}
+            />
+          </div>
         )}
 
         <div className="flex shrink-0 items-center gap-2 sm:gap-3">
@@ -515,7 +517,7 @@ export default function CanvasScreen() {
       <div className="relative flex min-h-0 min-w-0 flex-1 overflow-hidden">
         <div
           ref={canvasContainerRef}
-          className="relative min-h-0 min-w-0 flex-1 overflow-hidden"
+          className="research-canvas-viewport relative min-h-0 min-w-0 flex-1 overflow-hidden"
         >
           {!hasWorkspace ? (
             <EmptyWorkspace onCreate={() => setShowNewCanvasModal(true)} />

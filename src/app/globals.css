@@ -485,15 +485,36 @@
   }
 }
 
+.react-flow__renderer,
 .react-flow__pane,
 .react-flow__node {
   touch-action: none;
 }
 
-@media (max-width: 639px) {
+.research-canvas-viewport {
+  container-name: research-canvas;
+  container-type: inline-size;
+}
+
+.research-minimap {
+  width: 160px !important;
+  height: 100px !important;
+}
+
+@container research-canvas (max-width: 900px) {
   .research-minimap {
-    bottom: 52px !important;
-    right: 0 !important;
+    width: 120px !important;
+    height: 80px !important;
+  }
+}
+
+@container research-canvas (max-width: 639px) {
+  .research-minimap {
+    width: 90px !important;
+    height: 65px !important;
+    bottom: 60px !important;
+    right: 8px !important;
+    margin: 0 !important;
   }
 }
 
