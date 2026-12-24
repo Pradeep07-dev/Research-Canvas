@@ -451,7 +451,7 @@ export default function CanvasScreen() {
         </div>
 
         {hasWorkspace && (
-          <div className="order-last col-span-2 flex xl:order-none xl:col-span-1">
+          <div className="order-last col-span-2 flex justify-center xl:order-none xl:col-span-1">
             <WorkspaceViewSwitcher
               value={activeView}
               onChange={(view) => {
