@@ -35,7 +35,7 @@ export default function WorkspaceViewSwitcher({
     <div
       role="group"
       aria-label="Workspace view"
-      className="grid w-full grid-cols-3 items-center gap-1 rounded-lg border border-border bg-muted/60 p-1 xl:inline-flex xl:w-auto xl:gap-0.5"
+      className="grid w-full grid-cols-3 items-center gap-1 rounded-lg border border-border bg-muted/60 p-1 @min-[920px]:w-[300px]"
     >
       {views.map(({ id, label, icon: Icon }) => (
         <button
@@ -45,13 +45,14 @@ export default function WorkspaceViewSwitcher({
           aria-label={`${label} view`}
           aria-pressed={value === id}
           onClick={() => onChange(id)}
-          className={`flex min-h-9 cursor-pointer items-center justify-center gap-1.5 rounded-md px-3 py-2 text-xs font-medium transition-colors xl:min-h-0 xl:px-2.5 xl:py-1.5 ${
+          className={`flex min-h-9 cursor-pointer items-center justify-center gap-2 rounded-md px-3 py-2 text-xs font-medium transition-colors @min-[920px]:min-h-10 @min-[920px]:text-[13px] ${
             value === id
               ? "bg-card text-primary shadow-sm"
               : "text-muted-foreground hover:text-foreground"
           }`}
         >
           <Icon size={16} />
+
           <span className="hidden sm:inline">{label}</span>
         </button>
       ))}

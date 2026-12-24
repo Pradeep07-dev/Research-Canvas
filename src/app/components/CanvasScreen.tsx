@@ -419,100 +419,102 @@ export default function CanvasScreen() {
         </div>
       )}
 
-      <header className="relative z-20 grid shrink-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 border-b border-border bg-card px-3 py-2.5 sm:px-5 xl:h-16 xl:grid-cols-[minmax(0,1fr)_auto_auto] xl:py-0">
-        <div className="flex min-w-0 items-center gap-3">
-          <div className="min-w-0">
-            <button
-              type="button"
-              onClick={() => setCanvasPanelOpen((previous) => !previous)}
-              aria-expanded={canvasPanelOpen}
-              className="flex max-w-full cursor-pointer items-center gap-1.5 text-left"
-            >
-              <span className="truncate text-sm font-semibold text-foreground sm:text-[15px]">
-                {activeCanvas?.title || "Research Canvas"}
-              </span>
+      <div className="@container relative z-20 shrink-0">
+        <header className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 border-b border-border bg-card px-3 py-2.5 sm:px-5 @min-[920px]:h-16 @min-[920px]:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] @min-[920px]:py-0">
+          <div className="col-start-1 row-start-1 flex min-w-0 items-center gap-3">
+            <div className="min-w-0">
+              <button
+                type="button"
+                onClick={() => setCanvasPanelOpen((previous) => !previous)}
+                aria-expanded={canvasPanelOpen}
+                className="flex max-w-full cursor-pointer items-center gap-1.5 text-left"
+              >
+                <span className="truncate text-sm font-semibold text-foreground sm:text-[15px]">
+                  {activeCanvas?.title || "Research Canvas"}
+                </span>
 
-              <ChevronDown
-                size={14}
-                className="shrink-0 text-muted-foreground"
-              />
-            </button>
+                <ChevronDown
+                  size={14}
+                  className="shrink-0 text-muted-foreground"
+                />
+              </button>
 
-            <div className="mt-0.5">
-              {hasWorkspace ? (
-                <SaveStatusIndicator />
-              ) : (
-                <p className="truncate text-[11px] text-muted-foreground">
-                  Research workspace
-                </p>
-              )}
+              <div className="mt-0.5">
+                {hasWorkspace ? (
+                  <SaveStatusIndicator />
+                ) : (
+                  <p className="truncate text-[11px] text-muted-foreground">
+                    Research workspace
+                  </p>
+                )}
+              </div>
             </div>
           </div>
-        </div>
 
-        {hasWorkspace && (
-          <div className="order-last col-span-2 flex justify-center xl:order-none xl:col-span-1">
-            <WorkspaceViewSwitcher
-              value={activeView}
-              onChange={(view) => {
-                setRightPanel(false);
-                setActiveView(view);
+          {hasWorkspace && (
+            <div className="col-span-2 row-start-2 flex w-full justify-center @min-[920px]:col-span-1 @min-[920px]:col-start-2 @min-[920px]:row-start-1">
+              <WorkspaceViewSwitcher
+                value={activeView}
+                onChange={(view) => {
+                  setRightPanel(false);
+                  setActiveView(view);
+                }}
+              />
+            </div>
+          )}
+
+          <div className="col-start-2 row-start-1 flex shrink-0 items-center justify-end gap-2 justify-self-end @min-[920px]:col-start-3">
+            <button
+              type="button"
+              title="Search"
+              aria-label="Search"
+              onClick={() => {
+                document.dispatchEvent(
+                  new KeyboardEvent("keydown", {
+                    key: "k",
+                    metaKey: true,
+                    bubbles: true,
+                  })
+                );
               }}
-            />
+              className="flex size-9 cursor-pointer items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+            >
+              <Search size={19} />
+            </button>
+
+            <button
+              type="button"
+              disabled={!hasWorkspace}
+              onClick={() => {
+                setPaperImportTab("search");
+                setShowPaperDiscovery(true);
+              }}
+              title="Add research papers"
+              aria-label="Add research papers"
+              className="flex h-9 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-border bg-card px-2.5 text-xs font-medium text-foreground transition-colors hover:border-primary/40 hover:text-primary disabled:cursor-not-allowed disabled:opacity-50 sm:px-3"
+            >
+              <Plus size={16} />
+
+              <span className="hidden @min-[920px]:inline">Add Papers</span>
+            </button>
+
+            <button
+              type="button"
+              disabled={!hasWorkspace}
+              aria-expanded={assistantOpen}
+              onClick={handleToggleAssistant}
+              className={`flex h-9 shrink-0 cursor-pointer items-center gap-2 rounded-lg px-3 text-xs font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50 sm:px-4 sm:text-[13px] ${
+                assistantOpen
+                  ? "bg-primary text-primary-foreground"
+                  : "bg-primary/10 text-primary hover:bg-primary/15"
+              }`}
+            >
+              <Sparkles size={16} />
+              Ask AI
+            </button>
           </div>
-        )}
-
-        <div className="flex shrink-0 items-center gap-2 sm:gap-3">
-          <button
-            type="button"
-            title="Search"
-            aria-label="Search"
-            onClick={() => {
-              document.dispatchEvent(
-                new KeyboardEvent("keydown", {
-                  key: "k",
-                  metaKey: true,
-                  bubbles: true,
-                })
-              );
-            }}
-            className="flex size-9 cursor-pointer items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-          >
-            <Search size={19} />
-          </button>
-
-          <button
-            type="button"
-            disabled={!hasWorkspace}
-            onClick={() => {
-              setPaperImportTab("search");
-              setShowPaperDiscovery(true);
-            }}
-            title="Add research papers"
-            aria-label="Add research papers"
-            className="flex h-9 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-border bg-card px-2.5 text-xs font-medium text-foreground transition-colors hover:border-primary/40 hover:text-primary disabled:cursor-not-allowed disabled:opacity-50 sm:px-3"
-          >
-            <Plus size={16} />
-
-            <span className="hidden lg:inline">Add Papers</span>
-          </button>
-
-          <button
-            type="button"
-            disabled={!hasWorkspace}
-            aria-expanded={assistantOpen}
-            onClick={handleToggleAssistant}
-            className={`flex h-9 cursor-pointer items-center gap-2 rounded-lg px-3 text-xs font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50 sm:px-4 sm:text-[13px] ${
-              assistantOpen
-                ? "bg-primary text-primary-foreground"
-                : "bg-primary/10 text-primary hover:bg-primary/15"
-            }`}
-          >
-            <Sparkles size={16} />
-            Ask AI
-          </button>
-        </div>
-      </header>
+        </header>
+      </div>
 
       <div className="relative flex min-h-0 min-w-0 flex-1 overflow-hidden">
         <div
