@@ -92,7 +92,7 @@ export default function AuthForm({ mode }: AuthFormProps) {
         return;
       }
 
-      window.location.assign("/");
+      window.location.assign("/workspaces");
     } catch {
       setError("Something went wrong. Please try again.");
     } finally {

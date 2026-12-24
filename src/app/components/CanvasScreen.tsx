@@ -90,11 +90,42 @@ export default function CanvasScreen() {
 
   const [showPaperDiscovery, setShowPaperDiscovery] = useState(false);
 
+  const [paperImportTab, setPaperImportTab] = useState<
+    "search" | "pdf" | "manual"
+  >("search");
+
   const canvasContainerRef = useRef<HTMLDivElement>(null);
 
   const activeCanvas = canvases.find((canvas) => canvas.id === activeCanvasId);
 
   const hasWorkspace = Boolean(activeCanvas);
+
+  useEffect(() => {
+    if (!hasWorkspace) return;
+
+    const url = new URL(window.location.href);
+
+    const importMode = url.searchParams.get("import");
+
+    if (
+      importMode !== "search" &&
+      importMode !== "pdf" &&
+      importMode !== "manual"
+    ) {
+      return;
+    }
+
+    setPaperImportTab(importMode);
+    setShowPaperDiscovery(true);
+
+    url.searchParams.delete("import");
+
+    window.history.replaceState(
+      window.history.state,
+      "",
+      `${url.pathname}${url.search}${url.hash}`
+    );
+  }, [hasWorkspace, activeCanvasId]);
 
   const isWorkspaceBusy = isCreating || pendingWorkspaceId !== null;
 
@@ -451,7 +482,10 @@ export default function CanvasScreen() {
           <button
             type="button"
             disabled={!hasWorkspace}
-            onClick={() => setShowPaperDiscovery(true)}
+            onClick={() => {
+              setPaperImportTab("search");
+              setShowPaperDiscovery(true);
+            }}
             title="Add research papers"
             aria-label="Add research papers"
             className="flex h-9 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-border bg-card px-2.5 text-xs font-medium text-foreground transition-colors hover:border-primary/40 hover:text-primary disabled:cursor-not-allowed disabled:opacity-50 sm:px-3"
@@ -594,6 +628,7 @@ export default function CanvasScreen() {
         <PaperDiscoveryDialog
           key={activeCanvas.id}
           workspaceId={activeCanvas.id}
+          initialTab={paperImportTab}
           onClose={() => setShowPaperDiscovery(false)}
           onImported={() => {
             setActiveView("canvas");

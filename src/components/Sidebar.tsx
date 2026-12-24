@@ -301,16 +301,9 @@ export default function Sidebar({
           </section>
         </nav>
 
-        {!collapsed && (
-          <div className="shrink-0 border-t border-border px-4 py-3">
-            <p className="text-[11px] text-muted-foreground">
-              Research Canvas
-              <span className="ml-1.5 font-medium text-primary">V2</span>
-            </p>
-          </div>
-        )}
-
-        <UserProfile collapsed={collapsed} />
+        <div className="shrink-0 border-t border-border px-4 py-3">
+          <UserProfile collapsed={collapsed} />
+        </div>
       </aside>
 
       <InputDialog

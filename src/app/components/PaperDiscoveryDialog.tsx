@@ -28,6 +28,7 @@ interface PaperDiscoveryDialogProps {
   workspaceId: string;
   onClose: () => void;
   onImported: () => void;
+  initialTab?: ImportTab;
 }
 
 type ImportTab = "search" | "pdf" | "manual";
@@ -54,13 +55,14 @@ export default function PaperDiscoveryDialog({
   workspaceId,
   onClose,
   onImported,
+  initialTab = "search",
 }: PaperDiscoveryDialogProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const abortRef = useRef<AbortController | null>(null);
 
   const nodes = useCanvasStore((state) => state.nodes);
 
-  const [activeTab, setActiveTab] = useState<ImportTab>("search");
+  const [activeTab, setActiveTab] = useState<ImportTab>(initialTab);
 
   const [query, setQuery] = useState("");
   const [papers, setPapers] = useState<PaperData[]>([]);
